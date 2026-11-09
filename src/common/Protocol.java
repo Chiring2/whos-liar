@@ -1,0 +1,109 @@
+package common;
+
+/**
+ * 서버와 클라이언트가 같이 쓰는 프로토콜 상수 모음.
+ * 명령어 문자열을 코드 곳곳에 직접 쓰지 말고 반드시 여기 상수를 쓴다.
+ * (오타 하나로 서버와 클라이언트가 서로 못 알아듣는 일을 막기 위해)
+ *
+ * 메시지 형식: /명령어|값1|값2  (한 줄 = 메시지 하나, readLine()/println()으로 주고받음)
+ */
+public class Protocol {
+
+    // ===== 기본 설정 =====
+    public static final int PORT = 5000;
+    public static final String SEP = "|";          // 값 구분자
+    public static final String SEP_REGEX = "\\|";  // split용 (| 는 정규식 특수문자라 이스케이프 필요)
+    public static final String ENCODING = "UTF-8";
+    public static final int MAX_TEXT = 100;        // 채팅·발언 최대 길이
+    public static final String LIST_SEP = ",";     // 목록 구분 (닉1,닉2)
+    public static final String ROOM_SEP = ";";     // 방 목록 구분 (방1;방2)
+    public static final String SCORE_SEP = ":";    // 닉네임:점수
+    public static final String NONE = "NONE";      // 투표 동점 표시용 예약어 (닉네임으로 사용 불가)
+    // 닉네임 허용 문자: 한글 자음·모음(ㄱ~ㅎ, ㅏ~ㅣ), 한글 완성형(가~힣), 영문, 숫자. 클라이언트에서 미리 검사할 때도 사용
+    public static final String NICK_PATTERN = "[\\u3131-\\u3163\\uAC00-\\uD7A3a-zA-Z0-9]+";
+
+    // ===== 로그인 =====
+    public static final String LOGIN = "/LOGIN";             // C→S  /LOGIN|닉네임|비밀번호
+    public static final String LOGIN_OK = "/LOGIN_OK";       // S→C  /LOGIN_OK|닉네임
+    public static final String LOGIN_FAIL = "/LOGIN_FAIL";   // S→C  /LOGIN_FAIL|사유
+
+    // ===== 로비 =====
+    public static final String ROOM_LIST = "/ROOM_LIST";           // C→S  /ROOM_LIST,  S→C  /ROOM_LIST|방1;방2;...
+    public static final String ROOM_CREATE = "/ROOM_CREATE";       // C→S  /ROOM_CREATE|제목|최대인원|라운드|제한시간|모드|비밀번호
+    public static final String ROOM_JOIN = "/ROOM_JOIN";           // C→S  /ROOM_JOIN|방번호|비밀번호
+    public static final String ROOM_JOIN_OK = "/ROOM_JOIN_OK";     // S→C  /ROOM_JOIN_OK|방번호
+    public static final String ROOM_JOIN_FAIL = "/ROOM_JOIN_FAIL"; // S→C  /ROOM_JOIN_FAIL|사유
+
+    // ===== 대기실 =====
+    public static final String ROOM_INFO = "/ROOM_INFO";           // S→방  /ROOM_INFO|제목|최대인원|라운드|제한시간|모드|방장
+    public static final String PLAYERS = "/PLAYERS";               // S→방  /PLAYERS|닉1,닉2,...
+    public static final String ROOM_LEAVE = "/ROOM_LEAVE";         // C→S  /ROOM_LEAVE
+    public static final String ROOM_LEFT = "/ROOM_LEFT";           // S→C  /ROOM_LEFT
+    public static final String CHAT = "/CHAT";                     // C→S  /CHAT|내용,  S→방  /CHAT|닉네임|내용
+    public static final String SYSTEM = "/SYSTEM";                 // S→방  /SYSTEM|내용
+    public static final String GAME_START = "/GAME_START";         // C→S  /GAME_START (방장, 3명 이상, WAIT)
+
+    // ===== 게임 진행 =====
+    public static final String COUNTDOWN = "/COUNTDOWN";           // S→방  /COUNTDOWN|초 (0이면 취소)
+    public static final String ROUND = "/ROUND";                   // S→방  /ROUND|현재|총|닉1:점수,닉2:점수
+    public static final String CARD_START = "/CARD_START";
+    public static final String CARD_PICK = "/CARD_PICK";
+    public static final String CARD_TAKEN = "/CARD_TAKEN";         // S→방  /CARD_TAKEN|카드번호|닉네임
+    public static final String ROLE = "/ROLE";
+    public static final String TURN = "/TURN";                     // S→방  /TURN|닉네임|제한시간
+    public static final String SPEAK = "/SPEAK";
+    public static final String SPEECH = "/SPEECH";                 // S→방  /SPEECH|닉네임|내용
+    public static final String FREE_CHAT = "/FREE_CHAT";
+    public static final String VOTE_START = "/VOTE_START";
+    public static final String VOTE = "/VOTE";                     // C→S  /VOTE|닉네임
+    public static final String VOTE_STATUS = "/VOTE_STATUS";
+    public static final String REVEAL = "/REVEAL";                 // S→방  /REVEAL|닉네임|득표수|정체 (동점이면 NONE)
+    public static final String GUESS_START = "/GUESS_START";       // S→방  /GUESS_START|라이어닉네임|제한시간
+    public static final String GUESS = "/GUESS";
+    public static final String ROUND_RESULT = "/ROUND_RESULT";
+    public static final String GAME_OVER = "/GAME_OVER";
+
+    // ===== 공통 =====
+    public static final String ERROR = "/ERROR";                   // S→C  /ERROR|메시지
+
+    // ===== 값 =====
+    public static final String CITIZEN = "CITIZEN";
+    public static final String LIAR = "LIAR";
+
+    // 명령어별 값 개수·의미는 docs/WhosLiar_프로토콜.docx 참고
+
+    /**
+     * 메시지를 정해진 개수로 나눈다. 메시지는 반드시 이 함수로만 나눈다.
+     * 개수를 제한하기 때문에 마지막 값(채팅 내용 등)에 | 가 섞여 있어도 잘리지 않는다.
+     * 예) split("/CHAT|안녕|하세요", 2) → ["/CHAT", "안녕|하세요"]
+     *
+     * 개수를 제한하면 끝이 빈 값이어도 배열 길이가 유지된다.
+     * 예) split("/ROOM_JOIN|1|", 3) → ["/ROOM_JOIN", "1", ""]
+     */
+    public static String[] split(String line, int count) {
+        return line.split(SEP_REGEX, count);
+    }
+
+    /** 명령어(맨 앞 값)만 꺼낸다. 예) "/LOGIN|현규|1234" → "/LOGIN" */
+    public static String command(String line) {
+        return split(line, 2)[0];
+    }
+
+    /** 값들을 | 로 이어서 메시지 한 줄로 만든다. 예) make(LOGIN_OK, "현규") → "/LOGIN_OK|현규" */
+    public static String make(String cmd, String... values) {
+        StringBuilder sb = new StringBuilder(cmd);
+        for (String v : values) {
+            sb.append(SEP).append(v);
+        }
+        return sb.toString();
+    }
+
+    /** 자유 입력(채팅·발언)을 정리한다. 줄바꿈 제거 + 최대 길이로 자르기 */
+    public static String clean(String text) {
+        String t = text.replace("\r", " ").replace("\n", " ").trim();
+        if (t.length() > MAX_TEXT) {
+            t = t.substring(0, MAX_TEXT);
+        }
+        return t;
+    }
+}
