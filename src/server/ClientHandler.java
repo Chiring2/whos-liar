@@ -27,7 +27,7 @@ public class ClientHandler implements Runnable {
     private Room currentRoom;           // 로비에 있으면 null  ※ 2주차
     private Player player;              // 방에 들어가면 생성    ※ 2주차
 
-    private boolean closed = false;     // disconnect()가 두 번 실행되지 않게
+    private volatile boolean closed = false; // disconnect()가 두 번 실행되지 않게 (서버 종료 시 다른 스레드가 바꿈)
 
     public ClientHandler(Socket socket, Server server, int no) {
         this.socket = socket;
@@ -51,7 +51,10 @@ public class ClientHandler implements Runnable {
                 handle(line);
             }
         } catch (IOException e) {
-            Server.log(who() + " 연결 오류: " + e.getMessage());
+            // 서버 종료 버튼으로 이미 끊은 경우(closed)는 정상 종료라 오류로 찍지 않는다
+            if (!closed) {
+                Server.log(who() + " 연결 오류: " + e.getMessage());
+            }
         } finally {
             disconnect();
         }
@@ -63,13 +66,24 @@ public class ClientHandler implements Runnable {
     private void handle(String line) {
         String cmd = Protocol.command(line);
 
-        // 로그인 전에는 /LOGIN 외의 명령을 처리하지 않는다
-        if (nickname == null && !cmd.equals(Protocol.LOGIN)) {
+        // 로그인 전에는 /LOGIN, /REGISTER 외의 명령을 처리하지 않는다
+        if (nickname == null && !cmd.equals(Protocol.LOGIN) && !cmd.equals(Protocol.REGISTER)) {
             sendError("로그인이 필요합니다");
             return;
         }
 
         switch (cmd) {
+            case Protocol.REGISTER: {
+                // /REGISTER|닉네임|비밀번호
+                String[] v = Protocol.split(line, 3);
+                if (v.length < 3) {
+                    send(Protocol.make(Protocol.REGISTER_FAIL, "형식이 올바르지 않습니다"));
+                    return;
+                }
+                handleRegister(v[1], v[2]);
+                break;
+            }
+
             case Protocol.LOGIN: {
                 // /LOGIN|닉네임|비밀번호
                 String[] v = Protocol.split(line, 3);
@@ -96,8 +110,38 @@ public class ClientHandler implements Runnable {
     }
 
     /**
-     * 로그인 처리 순서: 이미 로그인 확인 → 형식 검사 → 계정 확인(AccountManager) → 중복 접속 확인
+     * 회원가입 처리 순서: 이미 로그인 확인 → 형식 검사(닉네임·비밀번호 규칙) → 계정 등록(AccountManager)
+     * 가입만 하고 로그인은 시키지 않는다. 클라이언트는 /REGISTER_OK를 받으면 로그인 화면으로 돌아간다.
+     */
+    private void handleRegister(String rawNick, String pw) {
+        if (nickname != null) {
+            sendError("이미 로그인했습니다");
+            return;
+        }
+
+        String nick = rawNick.trim(); // 앞뒤 공백은 서버가 제거 후 검증
+
+        // 1) 형식 검사 (가입할 때만 규칙을 엄격하게 본다)
+        String formatError = checkRegisterFormat(nick, pw);
+        if (formatError != null) {
+            send(Protocol.make(Protocol.REGISTER_FAIL, formatError));
+            return;
+        }
+
+        // 2) 계정 등록 (예린 담당 AccountManager): 이미 있는 닉네임이면 실패
+        String registerError = server.getAccountManager().register(nick, pw);
+        if (registerError != null) {
+            send(Protocol.make(Protocol.REGISTER_FAIL, registerError));
+            return;
+        }
+
+        send(Protocol.REGISTER_OK);
+    }
+
+    /**
+     * 로그인 처리 순서: 이미 로그인 확인 → 빈 값 확인 → 계정 확인(AccountManager) → 중복 접속 확인
      * 중복 접속 확인을 마지막에 두는 이유: 비밀번호가 맞은 사람만 접속자 목록에 등록하기 위해
+     * (가입하지 않은 닉네임은 AccountManager가 "존재하지 않는 닉네임입니다"로 거절. 자동 등록 없음)
      */
     private void handleLogin(String rawNick, String pw) {
         if (nickname != null) {
@@ -107,15 +151,15 @@ public class ClientHandler implements Runnable {
 
         String nick = rawNick.trim(); // 앞뒤 공백은 서버가 제거 후 검증
 
-        // 1) 형식 검사
-        String formatError = checkFormat(nick, pw);
-        if (formatError != null) {
-            send(Protocol.make(Protocol.LOGIN_FAIL, formatError));
+        // 1) 빈 값 확인. 규칙 검사는 가입할 때 이미 했으므로 여기서는 하지 않는다
+        //    (규칙에 안 맞는 닉네임은 가입이 안 됐으니 어차피 "존재하지 않는 닉네임"이 된다)
+        if (nick.isEmpty() || pw.isEmpty()) {
+            send(Protocol.make(Protocol.LOGIN_FAIL, "닉네임과 비밀번호를 입력해 주세요"));
             return;
         }
 
-        // 2) 계정 확인 (예린 담당 AccountManager)
-        String accountError = checkAccount(nick, pw);
+        // 2) 계정 확인 (예린 담당 AccountManager): 없는 닉네임, 틀린 비밀번호면 실패
+        String accountError = server.getAccountManager().login(nick, pw);
         if (accountError != null) {
             send(Protocol.make(Protocol.LOGIN_FAIL, accountError));
             return;
@@ -131,8 +175,8 @@ public class ClientHandler implements Runnable {
         send(Protocol.make(Protocol.LOGIN_OK, nick));
     }
 
-    /** 프로토콜 명세서의 닉네임·비밀번호 규칙 검사. 문제 없으면 null, 있으면 사유 */
-    private String checkFormat(String nick, String pw) {
+    /** 회원가입 규칙 검사 (2주차 회의 기준). 문제 없으면 null, 있으면 사유 */
+    private String checkRegisterFormat(String nick, String pw) {
         if (nick.length() < 2 || nick.length() > 8) {
             return "닉네임은 2~8자여야 합니다";
         }
@@ -142,21 +186,10 @@ public class ClientHandler implements Runnable {
         if (nick.equals(Protocol.NONE)) {
             return "사용할 수 없는 닉네임입니다";
         }
-        if (pw.isEmpty() || pw.length() < 4 || pw.length() > 20) {
-            return "비밀번호는 4~20자여야 합니다";
-        }
-        if (pw.contains("|")) {
-            return "비밀번호에 | 는 쓸 수 없습니다";
+        if (!pw.matches(Protocol.PW_PATTERN)) {
+            return "비밀번호는 4~12자, 영문·숫자·기호를 각각 1개 이상 넣어야 합니다 (| ·한글·공백 불가)";
         }
         return null;
-    }
-
-    /**
-     * 계정 확인. 문제 없으면 null, 있으면 사유.
-     * 처음 쓰는 닉네임이면 등록, 기존 닉네임이면 비밀번호 검증 (AccountManager, 최예린)
-     */
-    private String checkAccount(String nick, String pw) {
-        return server.getAccountManager().checkAccount(nick, pw);
     }
 
     // ===================== 전송 =====================
@@ -192,6 +225,8 @@ public class ClientHandler implements Runnable {
 
         // TODO(2주차) 방에 있으면 방에서 나가기 처리 (방장 위임, 0명이면 방 삭제)
         // TODO(3주차) 게임 중이면 이탈 처리 (라이어가 나가면 시민 승리 등)
+
+        server.removeHandler(this); // 서버의 전체 접속 목록에서 빼기 (서버 종료 시 끊을 대상)
 
         if (nickname != null) {
             server.removeOnline(nickname, this);
@@ -233,11 +268,13 @@ public class ClientHandler implements Runnable {
      * 예) "/LOGIN|현규|1234" → "/LOGIN|현규|****"
      */
     private static String maskPassword(String line) {
-        if (!Protocol.command(line).equals(Protocol.LOGIN)) {
+        String cmd = Protocol.command(line);
+        // 비밀번호가 들어 있는 메시지: 로그인, 회원가입
+        if (!cmd.equals(Protocol.LOGIN) && !cmd.equals(Protocol.REGISTER)) {
             return line;
         }
         String[] v = Protocol.split(line, 3);
-        return v.length < 3 ? line : Protocol.make(Protocol.LOGIN, v[1], "****");
+        return v.length < 3 ? line : Protocol.make(cmd, v[1], "****");
     }
 
     /** 로그에 찍을 이름: 로그인 전이면 접속 번호, 후면 닉네임 */

@@ -71,6 +71,48 @@ public class AccountManager {
         return null;
     }
 
+    // ===================== 회원가입 · 로그인 분리 (2주차) =====================
+    // [임시 구현: 조현규] 서버의 /REGISTER, /LOGIN 처리가 부르는 함수 2개.
+    // 예린님이 이 모양(이름, 매개변수, 반환값)대로 확인·정리해 주세요.
+    //   - 반환: 성공이면 null, 실패면 클라이언트에 보낼 사유 문자열 (checkAccount와 같은 방식)
+    //   - 형식 검사(닉네임·비밀번호 규칙)는 서버(ClientHandler)가 먼저 하고 부른다
+    //   - 기존 checkAccount()(로그인 시 자동 등록)는 서버에서 더 이상 안 부름 → 정리 후 삭제해도 됨
+
+    /**
+     * 회원가입. 처음 보는 닉네임이면 등록하고 파일에 저장한다.
+     * @return 성공 null / 실패 "이미 사용 중인 닉네임입니다" 또는 저장 실패 사유
+     */
+    public synchronized String register(String nickname, String password) {
+        if (accounts.containsKey(nickname)) {
+            return "이미 사용 중인 닉네임입니다";
+        }
+        Account newAccount = new Account(nickname, sha256(password));
+        try {
+            appendToFile(newAccount); // 파일 저장에 성공해야 등록 완료
+        } catch (IOException e) {
+            Server.log("[계정] 파일 저장 실패: " + e.getMessage());
+            return "서버 오류로 가입에 실패했습니다";
+        }
+        accounts.put(nickname, newAccount);
+        Server.log("[계정] 회원가입: " + nickname);
+        return null;
+    }
+
+    /**
+     * 로그인 확인. 등록된 닉네임이고 비밀번호가 맞는지만 본다. (자동 등록 없음)
+     * @return 성공 null / 실패 "존재하지 않는 닉네임입니다" 또는 "비밀번호가 틀렸습니다"
+     */
+    public synchronized String login(String nickname, String password) {
+        Account account = accounts.get(nickname);
+        if (account == null) {
+            return "존재하지 않는 닉네임입니다";
+        }
+        if (!account.getPasswordHash().equals(sha256(password))) {
+            return "비밀번호가 틀렸습니다";
+        }
+        return null;
+    }
+
     /** 등록된 계정 수 (테스트·로그용) */
     public synchronized int size() {
         return accounts.size();
