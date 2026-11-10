@@ -21,9 +21,16 @@ public class Protocol {
     public static final String NONE = "NONE";      // 투표 동점 표시용 예약어 (닉네임으로 사용 불가)
     // 닉네임 허용 문자: 한글 자음·모음(ㄱ~ㅎ, ㅏ~ㅣ), 한글 완성형(가~힣), 영문, 숫자. 클라이언트에서 미리 검사할 때도 사용
     public static final String NICK_PATTERN = "[\\u3131-\\u3163\\uAC00-\\uD7A3a-zA-Z0-9]+";
+    // 비밀번호 규칙 (2주차 회의): 영문·숫자만 4~12자 (섞는 방식은 자유, 기호·한글·공백 불가)
+    public static final String PW_PATTERN = "[A-Za-z0-9]{4,12}";
+
+    // ===== 회원가입 (2주차) =====
+    public static final String REGISTER = "/REGISTER";            // C→S  /REGISTER|닉네임|비밀번호
+    public static final String REGISTER_OK = "/REGISTER_OK";      // S→C  /REGISTER_OK
+    public static final String REGISTER_FAIL = "/REGISTER_FAIL";  // S→C  /REGISTER_FAIL|사유
 
     // ===== 로그인 =====
-    public static final String LOGIN = "/LOGIN";             // C→S  /LOGIN|닉네임|비밀번호
+    public static final String LOGIN = "/LOGIN";             // C→S  /LOGIN|닉네임|비밀번호 (가입한 닉네임만)
     public static final String LOGIN_OK = "/LOGIN_OK";       // S→C  /LOGIN_OK|닉네임
     public static final String LOGIN_FAIL = "/LOGIN_FAIL";   // S→C  /LOGIN_FAIL|사유
 
@@ -70,7 +77,7 @@ public class Protocol {
     public static final String CITIZEN = "CITIZEN";
     public static final String LIAR = "LIAR";
 
-    // 명령어별 값 개수·의미는 docs/WhosLiar_프로토콜.docx 참고
+    // 명령어별 값 개수·의미는 docs/WhosLiar_Protocol.md 참고
 
     /**
      * 메시지를 정해진 개수로 나눈다. 메시지는 반드시 이 함수로만 나눈다.

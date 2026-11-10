@@ -15,20 +15,28 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 계정 파일 관리와 비밀번호 검증을 담당한다. (최예린)
+ * 계정 파일 관리, 회원가입, 로그인 확인을 담당한다. (최예린)
  *
  * 역할 나눔
  *  - 닉네임·비밀번호 형식 검사, 중복 접속 확인 → 서버(ClientHandler, Server.addOnline)
- *  - 계정 등록, 비밀번호 확인, 계정 파일 저장·불러오기 → 여기
+ *  - 회원가입(계정 등록), 로그인(비밀번호 확인), 계정 파일 저장·불러오기 → 여기
  *
  * 비밀번호는 원문을 저장하지 않고 SHA-256 해시값만 저장한다.
- * 계정 파일 형식: 한 줄에 "닉네임:해시값" (닉네임에 : 는 금지라서 안전)
+ * 계정 파일 형식: 한 줄에 "닉네임:해시값" (닉네임에 : 는 쓸 수 없어서 안전)
  *
- * [서버에서 쓰는 법]
- *   String error = accountManager.checkAccount(nick, pw);
- *   if (error != null) → /LOGIN_FAIL|error
+ * [서버에서 쓰는 법] 두 함수 모두 성공이면 null, 실패면 클라이언트에 보낼 사유를 돌려준다.
+ *   String error = accountManager.register(nick, pw);  // /REGISTER 처리
+ *   String error = accountManager.login(nick, pw);     // /LOGIN 처리 (가입한 닉네임만, 자동 등록 없음)
+ *
+ * 두 함수 모두 synchronized: 여러 클라이언트 스레드가 동시에 불러도 한 번에 하나씩 처리한다.
+ * (같은 닉네임으로 두 명이 동시에 가입하거나, 계정 파일에 동시에 쓰는 일을 막기 위해)
  */
 public class AccountManager {
+
+    public static final String ERR_DUPLICATE = "이미 사용 중인 닉네임입니다";
+    public static final String ERR_SAVE = "서버 오류로 가입에 실패했습니다";
+    public static final String ERR_NO_ACCOUNT = "존재하지 않는 닉네임입니다";
+    public static final String ERR_WRONG_PW = "비밀번호가 틀렸습니다";
 
     private final String filePath;
     private final Map<String, Account> accounts = new HashMap<>(); // 닉네임 → 계정
@@ -38,35 +46,43 @@ public class AccountManager {
         load();
     }
 
-    /**
-     * 계정 확인. 처음 쓰는 닉네임이면 그 비밀번호로 새로 등록하고,
-     * 이미 있는 닉네임이면 비밀번호가 맞는지 확인한다.
-     *
-     * 여러 클라이언트 스레드가 동시에 부를 수 있으므로 synchronized로 한 번에 하나씩 처리한다.
-     * (같은 닉네임 두 명이 동시에 신규 등록하거나, 파일에 동시에 쓰는 일을 막기 위해)
-     *
-     * @return 문제 없으면 null, 실패하면 클라이언트에 보낼 사유
-     */
-    public synchronized String checkAccount(String nickname, String password) {
-        String hash = sha256(password);
-        Account account = accounts.get(nickname);
+    // ===================== 회원가입 · 로그인 =====================
 
-        if (account == null) {
-            // 처음 보는 닉네임 → 신규 등록 (파일 저장에 성공해야 등록 완료)
-            Account newAccount = new Account(nickname, hash);
-            try {
-                appendToFile(newAccount);
-            } catch (IOException e) {
-                Server.log("[계정] 파일 저장 실패: " + e.getMessage());
-                return "서버 오류로 등록에 실패했습니다";
-            }
-            accounts.put(nickname, newAccount);
-            Server.log("[계정] 신규 등록: " + nickname);
-            return null;
+    /**
+     * 회원가입. 처음 보는 닉네임이면 등록하고 파일에 저장한다.
+     * 형식 검사(닉네임·비밀번호 규칙)는 서버가 먼저 하고 부른다.
+     *
+     * @return 성공 null / 실패 "이미 사용 중인 닉네임입니다" 또는 "서버 오류로 가입에 실패했습니다"
+     */
+    public synchronized String register(String nickname, String password) {
+        if (accounts.containsKey(nickname)) {
+            return ERR_DUPLICATE;
         }
 
-        if (!account.getPasswordHash().equals(hash)) {
-            return "비밀번호가 틀렸습니다";
+        Account newAccount = new Account(nickname, sha256(password));
+        try {
+            appendToFile(newAccount); // 파일 저장에 성공해야 등록 완료 (실패하면 메모리에도 안 넣음)
+        } catch (IOException e) {
+            Server.log("[계정] 파일 저장 실패: " + e.getMessage());
+            return ERR_SAVE;
+        }
+        accounts.put(nickname, newAccount);
+        Server.log("[계정] 회원가입: " + nickname);
+        return null;
+    }
+
+    /**
+     * 로그인 확인. 가입한 닉네임이고 비밀번호가 맞는지만 본다. (자동 등록 없음)
+     *
+     * @return 성공 null / 실패 "존재하지 않는 닉네임입니다" 또는 "비밀번호가 틀렸습니다"
+     */
+    public synchronized String login(String nickname, String password) {
+        Account account = accounts.get(nickname);
+        if (account == null) {
+            return ERR_NO_ACCOUNT;
+        }
+        if (!account.getPasswordHash().equals(sha256(password))) {
+            return ERR_WRONG_PW;
         }
         return null;
     }
