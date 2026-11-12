@@ -29,7 +29,7 @@ public class RegisterPanel extends JPanel {
 
     public RegisterPanel(MainFrame mainFrame) {
 
-        // 전체 회원가입 영역 중앙 정렬
+        
         setLayout(new GridBagLayout());
 
         JPanel formPanel = new JPanel(new GridBagLayout());
@@ -107,7 +107,6 @@ public class RegisterPanel extends JPanel {
             e -> mainFrame.showLogin()
         );
 
-        // 중앙 정렬 배치
         addRow(formPanel, titleLabel, 0, 0, 24);
 
         addRow(formPanel, nicknameLabel, 1, 0, 3);
@@ -127,7 +126,6 @@ public class RegisterPanel extends JPanel {
         add(formPanel);
     }
 
-    // 공통 가로 배치
     private static void addRow(
             JPanel panel,
             java.awt.Component item,
@@ -146,7 +144,6 @@ public class RegisterPanel extends JPanel {
         panel.add(item, c);
     }
 
-    // 버튼 중앙 정렬
     private static JPanel centerButton(JButton button) {
 
         JPanel panel = new JPanel(
@@ -225,6 +222,6 @@ public class RegisterPanel extends JPanel {
         registerButton.setEnabled(!busy);
         backButton.setEnabled(!busy);
 
-        // 버튼 글자는 항상 '가입하기'로 유지
+        
     }
 }

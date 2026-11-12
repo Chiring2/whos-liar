@@ -41,7 +41,7 @@ public class LoginPanel extends JPanel {
             new Font("SansSerif", Font.BOLD, 28)
         );
 
-        // 서버 주소 (다른 컴퓨터의 서버에 접속할 때 IP를 입력, 같은 컴퓨터면 localhost)
+        // 서버 주소
         JLabel serverLabel = new JLabel(
             "서버 주소", SwingConstants.CENTER
         );
@@ -128,7 +128,7 @@ public class LoginPanel extends JPanel {
         add(formPanel);
     }
 
-    // 모든 요소를 같은 가로 기준으로 배치
+    
     private static void addRow(
             JPanel panel,
             java.awt.Component item,
@@ -147,7 +147,7 @@ public class LoginPanel extends JPanel {
         panel.add(item, c);
     }
 
-    // 버튼 중앙 정렬
+    
     private static JPanel centerButton(JButton button) {
 
         JPanel panel = new JPanel(

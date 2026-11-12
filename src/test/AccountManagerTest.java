@@ -8,7 +8,7 @@ import java.util.List;
 
 import server.AccountManager;
 
-/**
+/*
  * AccountManager 단독 테스트 (회원가입·로그인·솔트·로그인 실패 제한). 서버 없이 이것만 실행해서 확인한다.
  * 실행: java -cp out test.AccountManagerTest
  * (닉네임·비밀번호 형식 검사와 중복 접속은 서버 담당이라 TestClient나 GUI로 확인)
@@ -79,7 +79,7 @@ public class AccountManagerTest {
         Thread.sleep(500);
         check("25. 잠금 시간이 지나면 로그인 가능", lock.login("락테스트", "ab12"), null);
 
-        // 성공하면 실패 횟수가 초기화된다 (4번 틀리고 성공 → 다시 4번 틀려도 잠기지 않음)
+        // 성공하면 실패 횟수가 초기화된다 
         for (int i = 0; i < AccountManager.MAX_FAILS - 1; i++) lock.login("락테스트", "nope1");
         lock.login("락테스트", "ab12");
         boolean notLocked = true;
@@ -88,12 +88,12 @@ public class AccountManagerTest {
         }
         check("26. 로그인 성공 뒤에는 실패 횟수가 초기화됨", String.valueOf(notLocked), "true");
 
-        // 솔트가 없던 옛날 형식("닉네임:해시") 줄도 읽어서 로그인할 수 있어야 한다
+        // 솔트가 없던 옛날 형식("닉네임:해시") 줄은 지원하지 않는다: 읽지 않고 무시한다
         Files.write(new File(OLD_FILE).toPath(),
                 ("옛날:" + sha256("old1") + "\n").getBytes(StandardCharsets.UTF_8));
         AccountManager old = new AccountManager(OLD_FILE);
-        check("27. 옛날 형식 계정 불러옴", String.valueOf(old.size()), "1");
-        check("28. 옛날 형식 계정 로그인 성공", old.login("옛날", "old1"), null);
+        check("27. 옛날 형식 줄은 계정으로 불러오지 않음", String.valueOf(old.size()), "0");
+        check("28. 옛날 형식 계정은 로그인 불가 (새로 가입해야 함)", old.login("옛날", "old1"), AccountManager.ERR_NO_ACCOUNT);
 
         System.out.println("\n결과: 통과 " + pass + " / 실패 " + fail);
         new File(TEST_FILE).delete();
@@ -101,7 +101,7 @@ public class AccountManagerTest {
         new File(OLD_FILE).delete();
     }
 
-    /** 계정 파일 줄 목록에서 해당 닉네임의 해시값(마지막 칸)을 꺼낸다. 없으면 null */
+    // 계정 파일 줄 목록에서 해당 닉네임의 해시값을 꺼낸다. 없으면 null
     private static String hashOf(List<String> lines, String nickname) {
         for (String line : lines) {
             String[] parts = line.split(":", 3);
@@ -112,7 +112,7 @@ public class AccountManagerTest {
         return null;
     }
 
-    /** 옛날 형식 줄을 만들기 위한 SHA-256 (AccountManager의 것은 서버 패키지 안에서만 쓸 수 있어서 따로 둠) */
+    // 옛날 형식 줄을 만들기 위한 SHA-256 (AccountManager의 것은 서버 패키지 안에서만 쓸 수 있어서 따로 둠)
     private static String sha256(String text) throws Exception {
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         StringBuilder sb = new StringBuilder();

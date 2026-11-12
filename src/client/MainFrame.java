@@ -22,7 +22,7 @@ public class MainFrame extends JFrame {
     private final LobbyPanel lobbyPanel;
     private final ClientConnection connection;
 
-    private String serverHost = "localhost"; // 접속할 서버 주소 (로그인 화면에서 입력)
+    private String serverHost = "localhost"; // 접속할 서버 주소 
     private String pendingAction = "";   // LOGIN / REGISTER / ""
     private String pendingNickname = "";
     private String currentScreen = "LOGIN";
@@ -73,7 +73,7 @@ public class MainFrame extends JFrame {
         cardLayout.show(mainPanel, "LOBBY");
     }
 
-    /** 로그인 화면에서 입력한 서버 주소를 저장한다. 비어 있으면 localhost */
+    //로그인 화면에서 입력한 서버 주소를 저장, 비어 있으면 localhost
     public void setServerHost(String host) {
         String h = host == null ? "" : host.trim();
         serverHost = h.isEmpty() ? "localhost" : h;
@@ -87,7 +87,7 @@ public class MainFrame extends JFrame {
         sendAuth(Protocol.REGISTER, nickname, password);
     }
 
-    // 네트워크 연결·전송은 EDT가 아닌 SwingWorker에서 실행한다.
+   
     private void sendAuth(String command, String nickname, String password) {
         pendingAction = command;
         pendingNickname = nickname;
@@ -170,7 +170,7 @@ public class MainFrame extends JFrame {
 
             case Protocol.ERROR:
                 if (pendingAction.isEmpty()) {
-                    // 로그인한 뒤의 오류(방 입장 실패 등): 연결은 유지하고 안내만 한다
+                    // 로그인한 뒤의 오류: 연결은 유지하고 안내만 한다
                     JOptionPane.showMessageDialog(this, "서버 오류: " + detail);
                 } else {
                     // 로그인·회원가입 중의 오류: 요청을 실패로 처리하고 연결을 닫는다
