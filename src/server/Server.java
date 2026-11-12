@@ -1,0 +1,243 @@
+package server;
+
+import java.io.IOException;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import common.Protocol;
+
+/**
+ * Who's Liar 서버의 시작점.
+ * - 포트 5000에서 접속을 계속 받고(accept), 접속 하나마다 ClientHandler 스레드를 만든다.
+ * - 접속자 목록과 방 목록을 가지고 있다.
+ *
+ * 실행: GUI  → java -cp out server.ServerFrame   (로그 창, 접속자 목록, 시작/종료 버튼)
+ *       콘솔 → java -cp out server.Server
+ */
+public class Server {
+
+    // 화면에 알려 줄 대상 (GUI로 실행할 때만 설정됨, 콘솔 실행이면 null)
+    private static volatile ServerListener listener;
+
+    // 서버 소켓과 실행 상태. stop()에서 다른 스레드가 닫을 수 있도록 필드로 둔다
+    private volatile ServerSocket serverSocket;
+    private volatile boolean running = false;
+
+    // 로그인 전 접속까지 포함한 모든 접속. 서버 종료 시 전부 끊기 위해 보관
+    private final Set<ClientHandler> handlers = ConcurrentHashMap.newKeySet();
+
+    // 로그인한 사용자 목록 (닉네임 → 핸들러)
+    // 여러 스레드가 동시에 넣고 빼므로 ConcurrentHashMap 사용 (수업의 Vector/ArrayList 역할)
+    private final ConcurrentHashMap<String, ClientHandler> online = new ConcurrentHashMap<>();
+
+    // 방 목록 (방 번호 → 방)  ※ 2주차에 사용
+    private final ConcurrentHashMap<Integer, Room> rooms = new ConcurrentHashMap<>();
+
+    // 방 번호 발급용  ※ 2주차에 사용
+    private final AtomicInteger nextRoomId = new AtomicInteger(0);
+
+    // 접속 순서 번호 (로그용)
+    private final AtomicInteger connectionCount = new AtomicInteger(0);
+
+    // 계정 관리 (최예린). 서버 전체에서 하나만 만들어 모든 ClientHandler가 같이 쓴다
+    private final AccountManager accountManager = new AccountManager("accounts.txt");
+
+    public static void main(String[] args) {
+        new Server().start();
+    }
+
+    /**
+     * 서버 소켓을 열고 접속을 계속 받는다. stop()이 불릴 때까지 돌아오지 않는다.
+     * GUI에서는 화면이 멈추지 않도록 별도 스레드에서 실행한다. (ServerFrame 참고)
+     */
+    public void start() {
+        try {
+            serverSocket = new ServerSocket(Protocol.PORT);
+        } catch (IOException e) {
+            // 포트 5000을 이미 다른 프로그램(또는 이미 켜진 서버)이 쓰는 경우 등
+            log("서버 시작 실패 (포트 " + Protocol.PORT + "): " + e.getMessage());
+            notifyRunning(); // 화면의 시작 버튼을 다시 켜기 위해 '꺼짐' 상태를 알림
+            return;
+        }
+
+        running = true;
+        notifyRunning();
+        log("서버 시작. 포트: " + Protocol.PORT);
+
+        try {
+            while (running) {
+                Socket socket = serverSocket.accept(); // 접속이 올 때까지 대기
+                int no = connectionCount.incrementAndGet();
+                log("새 접속 #" + no + " from " + socket.getRemoteSocketAddress());
+
+                // 접속 하나당 스레드 하나
+                ClientHandler handler = new ClientHandler(socket, this, no);
+                handlers.add(handler);
+                new Thread(handler, "client-" + no).start();
+            }
+        } catch (IOException e) {
+            // stop()이 서버 소켓을 닫으면 accept()에서 예외가 나며 반복이 끝난다 → 정상 종료
+            if (running) {
+                log("서버 소켓 오류: " + e.getMessage());
+            }
+        } finally {
+            running = false;
+            closeServerSocket();
+            notifyRunning();
+        }
+    }
+
+    /**
+     * 서버를 끈다. 서버 소켓을 닫아 accept() 대기를 깨우고, 모든 접속을 끊는다.
+     * (수업 예제 주석에 있던 "ServerSocket.close()로 accept()를 깨워서 종료하는 방법")
+     */
+    public void stop() {
+        if (!running) {
+            return;
+        }
+        running = false;
+        closeServerSocket();
+
+        // 반복 중에 목록이 바뀌어도 되도록 복사본으로 돌린다
+        for (ClientHandler h : new ArrayList<>(handlers)) {
+            h.disconnect();
+        }
+        log("서버 종료. 모든 접속을 끊었습니다.");
+    }
+
+    public boolean isRunning() {
+        return running;
+    }
+
+    private void closeServerSocket() {
+        try {
+            if (serverSocket != null && !serverSocket.isClosed()) {
+                serverSocket.close();
+            }
+        } catch (IOException e) {
+            // 이미 닫힌 경우 무시
+        }
+    }
+
+    /** 접속이 끝난 핸들러를 목록에서 뺀다. (ClientHandler.disconnect에서 호출) */
+    public void removeHandler(ClientHandler handler) {
+        handlers.remove(handler);
+    }
+
+    // ===================== 접속자 관리 =====================
+
+    /**
+     * 로그인한 사용자를 접속자 목록에 등록한다.
+     * putIfAbsent는 "확인 + 등록"을 한 번에 처리하므로,
+     * 같은 닉네임 두 접속이 거의 동시에 와도 하나만 성공한다.
+     *
+     * @return 등록 성공이면 true, 이미 같은 닉네임이 접속 중이면 false
+     */
+    public boolean addOnline(String nickname, ClientHandler handler) {
+        boolean added = online.putIfAbsent(nickname, handler) == null;
+        if (added) {
+            log(nickname + " 로그인. 현재 접속자 " + online.size() + "명");
+            notifyOnline();
+        }
+        return added;
+    }
+
+    /**
+     * 접속자 목록에서 뺀다.
+     * remove(key, value)로 "내 핸들러일 때만" 지워서, 혹시 모를 다른 접속의 등록을 지우지 않게 한다.
+     */
+    public void removeOnline(String nickname, ClientHandler handler) {
+        if (online.remove(nickname, handler)) {
+            log(nickname + " 접속 종료. 현재 접속자 " + online.size() + "명");
+            notifyOnline();
+        }
+    }
+
+    public int getOnlineCount() {
+        return online.size();
+    }
+
+    public AccountManager getAccountManager() {
+        return accountManager;
+    }
+
+    // ===================== 전송 =====================
+
+    /** 정해진 대상들에게 같은 메시지를 보낸다. (방 안 전체, 로비 전체 등) */
+    public void broadcast(Collection<ClientHandler> targets, String msg) {
+        for (ClientHandler h : targets) {
+            h.send(msg);
+        }
+    }
+
+    /** 로그인한 모든 사람에게 보낸다. */
+    public void broadcastAll(String msg) {
+        broadcast(online.values(), msg);
+    }
+
+    // ===================== 방 (2주차) =====================
+
+    /** /ROOM_LIST 응답용 문자열. 방이 없으면 빈 문자열 → "/ROOM_LIST|" */
+    public String getRoomListString() {
+        StringBuilder sb = new StringBuilder();
+        for (Room room : rooms.values()) {
+            if (sb.length() > 0) {
+                sb.append(";");
+            }
+            sb.append(room.toListString());
+        }
+        return sb.toString();
+    }
+
+    // TODO(2주차) createRoom(...), findRoom(id), removeRoom(id) 등 추가
+
+    // ===================== 로그 =====================
+
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
+
+    /**
+     * 로그를 콘솔에 찍고, GUI가 있으면 화면에도 보낸다.
+     * 여러 스레드가 동시에 찍어도 줄이 섞이지 않게 synchronized
+     */
+    public static synchronized void log(String msg) {
+        String line = "[" + LocalTime.now().format(TIME) + "] " + msg;
+        System.out.println(line);
+        ServerListener l = listener;
+        if (l != null) {
+            l.onLog(line);
+        }
+    }
+
+    // ===================== 화면 알림 (서버 GUI) =====================
+
+    /** 서버 화면을 등록한다. (ServerFrame에서 호출) */
+    public static void setListener(ServerListener l) {
+        listener = l;
+    }
+
+    /** 접속자 목록이 바뀌었음을 화면에 알린다. 닉네임을 가나다순으로 정렬해서 보낸다 */
+    private void notifyOnline() {
+        ServerListener l = listener;
+        if (l != null) {
+            List<String> names = new ArrayList<>(online.keySet());
+            Collections.sort(names);
+            l.onOnlineChanged(names);
+        }
+    }
+
+    private void notifyRunning() {
+        ServerListener l = listener;
+        if (l != null) {
+            l.onRunningChanged(running);
+        }
+    }
+}
