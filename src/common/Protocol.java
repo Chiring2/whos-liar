@@ -15,6 +15,7 @@ public class Protocol {
     public static final String SEP_REGEX = "\\|";  // split용 (| 는 정규식 특수문자라 이스케이프 필요)
     public static final String ENCODING = "UTF-8";
     public static final int MAX_TEXT = 100;        // 채팅·발언 최대 길이
+    public static final int MAX_LINE = 500;        // 클라이언트가 보내는 한 줄(메시지)의 최대 길이. 넘으면 서버가 연결을 끊는다
     public static final String LIST_SEP = ",";     // 목록 구분 (닉1,닉2)
     public static final String ROOM_SEP = ";";     // 방 목록 구분 (방1;방2)
     public static final String SCORE_SEP = ":";    // 닉네임:점수

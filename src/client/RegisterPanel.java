@@ -78,7 +78,7 @@ public class RegisterPanel extends JPanel {
         // 입력 규칙 안내
         JLabel ruleLabel = new JLabel(
             "<html><center>"
-            + "닉네임: 한글(자음·모음 포함)·영문·숫자 2~8자 (NONE 불가)"
+            + "닉네임: 한글(자음·모음 포함)·영문·숫자 2~8자 (NONE 불가, 대소문자 구분)"
             + "<br>비밀번호: 영문·숫자 4~12자 (기호·한글·공백 불가)"
             + "</center></html>",
             SwingConstants.CENTER

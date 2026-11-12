@@ -24,8 +24,9 @@ public class ClientHandler implements Runnable {
     private PrintWriter out;
 
     private volatile String nickname;   // 로그인 전에는 null
-    private Room currentRoom;           // 로비에 있으면 null  ※ 2주차
-    private Player player;              // 방에 들어가면 생성    ※ 2주차
+    // 방 브로드캐스트·방장 위임처럼 다른 스레드도 읽으므로 volatile
+    private volatile Room currentRoom;  // 로비에 있으면 null  ※ 2주차
+    private volatile Player player;     // 방에 들어가면 생성    ※ 2주차
 
     private volatile boolean closed = false; // disconnect()가 두 번 실행되지 않게 (서버 종료 시 다른 스레드가 바꿈)
 
@@ -43,13 +44,17 @@ public class ClientHandler implements Runnable {
             out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), Protocol.ENCODING), true);
 
             String line;
-            while ((line = in.readLine()) != null) {   // 상대가 연결을 끊으면 null
+            while ((line = readLimitedLine(in)) != null) {   // 상대가 연결을 끊으면 null
                 if (line.isEmpty()) {
                     continue;
                 }
                 Server.log(who() + " → " + maskPassword(line));
                 handle(line);
             }
+        } catch (LineTooLongException e) {
+            // 아주 긴 한 줄로 서버 메모리를 쓰게 하는 것을 막기 위해 연결을 끊는다
+            Server.log(who() + " 너무 긴 메시지 → 연결 종료");
+            sendError("메시지가 너무 깁니다 (최대 " + Protocol.MAX_LINE + "자)");
         } catch (IOException e) {
             // 서버 종료 버튼으로 이미 끊은 경우(closed)는 정상 종료라 오류로 찍지 않는다
             if (!closed) {
@@ -58,6 +63,39 @@ public class ClientHandler implements Runnable {
         } finally {
             disconnect();
         }
+    }
+
+    // ===================== 한 줄 읽기 =====================
+
+    /** 한 줄이 MAX_LINE을 넘었을 때 */
+    private static class LineTooLongException extends IOException {
+        LineTooLongException() {
+            super("메시지가 너무 깁니다");
+        }
+    }
+
+    /**
+     * readLine()처럼 한 줄을 읽되, Protocol.MAX_LINE을 넘으면 LineTooLongException을 던진다.
+     * (readLine()은 길이 제한이 없어서, 줄바꿈 없이 계속 보내면 서버 메모리가 계속 늘어난다)
+     * 연결이 끝났으면 null
+     */
+    private String readLimitedLine(BufferedReader reader) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        int c;
+        while ((c = reader.read()) != -1) {
+            if (c == '\n') {
+                int len = sb.length();
+                if (len > 0 && sb.charAt(len - 1) == '\r') {
+                    sb.setLength(len - 1);   // \r\n 줄바꿈이면 \r 제거
+                }
+                return sb.toString();
+            }
+            if (sb.length() >= Protocol.MAX_LINE) {
+                throw new LineTooLongException();
+            }
+            sb.append((char) c);
+        }
+        return sb.length() == 0 ? null : sb.toString();
     }
 
     // ===================== 메시지 처리 =====================

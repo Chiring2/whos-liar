@@ -1,7 +1,5 @@
 package client;
 
-import javax.swing.SwingUtilities;
-
 import java.awt.CardLayout;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -24,6 +22,7 @@ public class MainFrame extends JFrame {
     private final LobbyPanel lobbyPanel;
     private final ClientConnection connection;
 
+    private String serverHost = "localhost"; // 접속할 서버 주소 (로그인 화면에서 입력)
     private String pendingAction = "";   // LOGIN / REGISTER / ""
     private String pendingNickname = "";
     private String currentScreen = "LOGIN";
@@ -74,6 +73,12 @@ public class MainFrame extends JFrame {
         cardLayout.show(mainPanel, "LOBBY");
     }
 
+    /** 로그인 화면에서 입력한 서버 주소를 저장한다. 비어 있으면 localhost */
+    public void setServerHost(String host) {
+        String h = host == null ? "" : host.trim();
+        serverHost = h.isEmpty() ? "localhost" : h;
+    }
+
     public void login(String nickname, String password) {
         sendAuth(Protocol.LOGIN, nickname, password);
     }
@@ -86,6 +91,7 @@ public class MainFrame extends JFrame {
     private void sendAuth(String command, String nickname, String password) {
         pendingAction = command;
         pendingNickname = nickname;
+        final String host = serverHost; // 백그라운드 스레드에서 쓸 값을 지금 복사해 둔다
 
         boolean registering = Protocol.REGISTER.equals(command);
         if (registering) {
@@ -98,7 +104,7 @@ public class MainFrame extends JFrame {
             @Override
             protected Void doInBackground() throws Exception {
                 if (!connection.isConnected()) {
-                    connection.connect("localhost");
+                    connection.connect(host);
                 }
                 connection.send(Protocol.make(command, nickname, password));
                 return null;
@@ -163,7 +169,13 @@ public class MainFrame extends JFrame {
                 break;
 
             case Protocol.ERROR:
-                requestFailed("서버 오류: " + detail);
+                if (pendingAction.isEmpty()) {
+                    // 로그인한 뒤의 오류(방 입장 실패 등): 연결은 유지하고 안내만 한다
+                    JOptionPane.showMessageDialog(this, "서버 오류: " + detail);
+                } else {
+                    // 로그인·회원가입 중의 오류: 요청을 실패로 처리하고 연결을 닫는다
+                    requestFailed("서버 오류: " + detail);
+                }
                 break;
 
             default:

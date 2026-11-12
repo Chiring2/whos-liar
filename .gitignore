@@ -28,4 +28,4 @@ out/
 .idea/
 *.iml
 accounts.txt
-test_accounts.txt
+test_accounts*.txt

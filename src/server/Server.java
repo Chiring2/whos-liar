@@ -42,7 +42,7 @@ public class Server {
     // 방 목록 (방 번호 → 방)  ※ 2주차에 사용
     private final ConcurrentHashMap<Integer, Room> rooms = new ConcurrentHashMap<>();
 
-    // 방 번호 발급용  ※ 2주차에 사용
+    // 방 번호 발급용. issueRoomId()로만 받는다 (첫 방이 1번)  ※ 2주차에 사용
     private final AtomicInteger nextRoomId = new AtomicInteger(0);
 
     // 접속 순서 번호 (로그용)
@@ -196,6 +196,11 @@ public class Server {
             sb.append(room.toListString());
         }
         return sb.toString();
+    }
+
+    /** 새 방 번호를 발급한다. incrementAndGet()이라 첫 방이 1번이다. (프로토콜 예시와 같음) */
+    public int issueRoomId() {
+        return nextRoomId.incrementAndGet();
     }
 
     // TODO(2주차) createRoom(...), findRoom(id), removeRoom(id) 등 추가
