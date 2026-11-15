@@ -1,10 +1,8 @@
 package common;
 
-/**
- * 서버와 클라이언트가 같이 쓰는 프로토콜 상수 모음.
+/*
+ * 서버와 클라이언트가 같이 쓰는 프로토콜 상수 모음
  * 명령어 문자열을 코드 곳곳에 직접 쓰지 말고 반드시 여기 상수를 쓴다.
- * (오타 하나로 서버와 클라이언트가 서로 못 알아듣는 일을 막기 위해)
- *
  * 메시지 형식: /명령어|값1|값2  (한 줄 = 메시지 하나, readLine()/println()으로 주고받음)
  */
 public class Protocol {
@@ -15,16 +13,15 @@ public class Protocol {
     public static final String SEP_REGEX = "\\|";  // split용 (| 는 정규식 특수문자라 이스케이프 필요)
     public static final String ENCODING = "UTF-8";
     public static final int MAX_TEXT = 100;        // 채팅·발언 최대 길이
+    public static final int MAX_LINE = 500;        // 클라이언트가 보내는 한 줄(메시지)의 최대 길이. 넘으면 서버가 연결을 끊음
     public static final String LIST_SEP = ",";     // 목록 구분 (닉1,닉2)
     public static final String ROOM_SEP = ";";     // 방 목록 구분 (방1;방2)
     public static final String SCORE_SEP = ":";    // 닉네임:점수
     public static final String NONE = "NONE";      // 투표 동점 표시용 예약어 (닉네임으로 사용 불가)
     // 닉네임 허용 문자: 한글 자음·모음(ㄱ~ㅎ, ㅏ~ㅣ), 한글 완성형(가~힣), 영문, 숫자. 클라이언트에서 미리 검사할 때도 사용
     public static final String NICK_PATTERN = "[\\u3131-\\u3163\\uAC00-\\uD7A3a-zA-Z0-9]+";
-    // 비밀번호 규칙 (2주차 회의): 4~12자, 영문·숫자·기호 각각 1개 이상, | ·한글·공백 불가
-    //  (?=.*[A-Za-z])  영문 1개 이상      (?=.*[0-9])  숫자 1개 이상
-    //  (?=.*[^A-Za-z0-9])  기호 1개 이상    [\x21-\x7E&&[^|]]{4,12}  공백·한글 없이 키보드 문자만, | 제외, 4~12자
-    public static final String PW_PATTERN = "(?=.*[A-Za-z])(?=.*[0-9])(?=.*[^A-Za-z0-9])[\\x21-\\x7E&&[^|]]{4,12}";
+    // 비밀번호 규칙 (2주차 회의): 영문·숫자만 4~12자 (섞는 방식은 자유, 기호·한글·공백 불가)
+    public static final String PW_PATTERN = "[A-Za-z0-9]{4,12}";
 
     // ===== 회원가입 (2주차) =====
     public static final String REGISTER = "/REGISTER";            // C→S  /REGISTER|닉네임|비밀번호
@@ -79,9 +76,9 @@ public class Protocol {
     public static final String CITIZEN = "CITIZEN";
     public static final String LIAR = "LIAR";
 
-    // 명령어별 값 개수·의미는 docs/WhosLiar_프로토콜.docx 참고
+    // 명령어별 값 개수·의미는 docs/WhosLiar_Protocol.md 참고
 
-    /**
+    /*
      * 메시지를 정해진 개수로 나눈다. 메시지는 반드시 이 함수로만 나눈다.
      * 개수를 제한하기 때문에 마지막 값(채팅 내용 등)에 | 가 섞여 있어도 잘리지 않는다.
      * 예) split("/CHAT|안녕|하세요", 2) → ["/CHAT", "안녕|하세요"]
@@ -93,12 +90,12 @@ public class Protocol {
         return line.split(SEP_REGEX, count);
     }
 
-    /** 명령어(맨 앞 값)만 꺼낸다. 예) "/LOGIN|현규|1234" → "/LOGIN" */
+    // 명령어(맨 앞 값)만 꺼낸다. 예) "/LOGIN|현규|1234" → "/LOGIN" 
     public static String command(String line) {
         return split(line, 2)[0];
     }
 
-    /** 값들을 | 로 이어서 메시지 한 줄로 만든다. 예) make(LOGIN_OK, "현규") → "/LOGIN_OK|현규" */
+    // 값들을 | 로 이어서 메시지 한 줄로 만든다. 예) make(LOGIN_OK, "현규") → "/LOGIN_OK|현규" 
     public static String make(String cmd, String... values) {
         StringBuilder sb = new StringBuilder(cmd);
         for (String v : values) {
@@ -107,7 +104,7 @@ public class Protocol {
         return sb.toString();
     }
 
-    /** 자유 입력(채팅·발언)을 정리한다. 줄바꿈 제거 + 최대 길이로 자르기 */
+    //자유 입력(채팅·발언)을 정리한다. 줄바꿈 제거 + 최대 길이로 자르기
     public static String clean(String text) {
         String t = text.replace("\r", " ").replace("\n", " ").trim();
         if (t.length() > MAX_TEXT) {

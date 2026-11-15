@@ -22,8 +22,8 @@ import javax.swing.SwingUtilities;
 
 import common.Protocol;
 
-/**
- * 서버 GUI. (수업 예제 JavaChatServer의 로그 창 + 시작 버튼 구조에 접속자 목록과 종료 버튼을 더함)
+/*
+ * 서버 GUI
  *
  *  - 시작 버튼: 새 Server를 만들고 별도 스레드에서 start() 실행 (accept()가 화면을 멈추지 않게)
  *  - 종료 버튼: server.stop() → 서버 소켓을 닫고 모든 접속을 끊음

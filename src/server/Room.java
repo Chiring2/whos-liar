@@ -3,10 +3,9 @@ package server;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
+/*
  * 방 하나. 참가자, 방장, 설정값, 상태를 가진다.
- * 입장·퇴장·게임 시작이 여러 스레드에서 동시에 일어날 수 있으므로
- * 상태를 바꾸는 메서드는 synchronized로 만든다.
+ * 입장·퇴장·게임 시작이 여러 스레드에서 동시에 일어날 수 있으므로 상태를 바꾸는 메서드는 synchronized로 만든다.
  * ※ 2주차에 채움
  */
 public class Room {

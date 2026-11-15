@@ -61,7 +61,7 @@ java -cp out test.TestClient
 ## 동작 확인한 것
 
 - 로그인 전 /LOGIN 외 명령 → `/ERROR|로그인이 필요합니다`
-- 닉네임 2~8자, `| , ; :` 금지, NONE 금지, 비밀번호 4~20자 검사 → `/LOGIN_FAIL|사유`
+- 닉네임·비밀번호 형식 검사는 회원가입 때만 한다 (닉네임 한글·영문·숫자 2~8자, NONE 금지, 비밀번호 영문·숫자 4~12자) → `/REGISTER_FAIL|사유`
 - 같은 닉네임 중복 접속 → `/LOGIN_FAIL|이미 접속 중` (5개 동시 접속에서도 1개만 성공)
 - 접속 종료(정상 종료, 강제 끊김) 후 같은 닉네임으로 다시 로그인 가능
 - /ROOM_LIST → 방이 없으므로 `/ROOM_LIST|`
@@ -71,23 +71,40 @@ java -cp out test.TestClient
 - `/REGISTER|닉네임|비밀번호` → 규칙 검사 후 `AccountManager.register()` → `/REGISTER_OK` 또는 `/REGISTER_FAIL|사유`
 - `/LOGIN`은 가입한 닉네임만 가능 (자동 등록 없음). 없는 닉네임 → `/LOGIN_FAIL|존재하지 않는 닉네임입니다`
 - 로그인 전에도 `/REGISTER`는 받음. 로그인한 뒤 `/REGISTER`는 `/ERROR|이미 로그인했습니다`
-- 규칙: 닉네임 `Protocol.NICK_PATTERN` 2~8자, NONE 불가 / 비밀번호 `Protocol.PW_PATTERN` (4~12자, 영문·숫자·기호 각 1개 이상, | ·한글·공백 불가)
+- 규칙: 닉네임 `Protocol.NICK_PATTERN` 2~8자, NONE 불가 / 비밀번호 `Protocol.PW_PATTERN` (영문·숫자만 4~12자)
 - 규칙 검사는 가입할 때만. 로그인은 빈 값만 확인하고 AccountManager에 맡김
 - 로그에는 `/REGISTER|닉|****`처럼 비밀번호를 가림
-- `AccountManager.register()` / `login()`은 임시 구현(조현규) → 최예린 확인·정리 예정
+- `AccountManager.register()` / `login()`: 조현규 임시 구현 → 최예린 확인·정리 완료 (기존 `checkAccount()` 삭제)
 
-회원가입 화면이 나오기 전 테스트: TestClient에서 `/REGISTER|현규|ab1!` 입력 후 GUI로 로그인
+회원가입 화면이 나오기 전 테스트: TestClient에서 `/REGISTER|현규|ab12` 입력 후 GUI로 로그인
 
 ## 계정·로그인 (최예린)
 
 ```
-src/server/Account.java          계정 하나 (닉네임, 비밀번호 SHA-256 해시)
-src/server/AccountManager.java   계정 등록·비밀번호 검증, accounts.txt 저장·불러오기
+src/server/Account.java          계정 하나 (닉네임, 솔트, 비밀번호 해시)
+src/server/AccountManager.java   회원가입(register)·로그인 확인(login), accounts.txt 저장·불러오기
 src/test/AccountManagerTest.java AccountManager 단독 테스트
 ```
 
-- `ClientHandler.checkAccount()` → `AccountManager.checkAccount()` 호출로 연결됨
+- `/REGISTER` → `AccountManager.register()`, `/LOGIN` → `AccountManager.login()` 호출 (성공 null, 실패 사유)
+- 실패 사유 문자열은 `AccountManager.ERR_*` 상수로 모아둠
 - 형식 검사·중복 접속 검사는 서버(ClientHandler, `addOnline()`), 계정 파일과 비밀번호 검증은 AccountManager가 맡는다
 - `accounts.txt`는 서버를 실행한 폴더에 생기며 깃에 올리지 않는다 (.gitignore)
 
-단독 테스트: `java -cp out test.AccountManagerTest`
+단독 테스트: `java -cp out test.AccountManagerTest` (회원가입·로그인·대소문자·솔트·로그인 실패 제한, 28개 항목)
+
+비밀번호 규칙이 바뀌어서(영문·숫자만 4~12자) 예전 `accounts.txt`의 계정은 새로 가입하는 게 좋다. 테스트 전에 파일을 지우고 시작할 것.
+
+## 2주차 전 정리 (최예린)
+
+계정·서버 보안
+- **솔트:** 계정마다 랜덤 솔트를 붙여서 SHA-256 해시를 저장한다. 같은 비밀번호도 저장값이 달라진다. 계정 파일 형식은 `닉네임:솔트:해시값`. 솔트가 없던 옛날 줄(`닉네임:해시값`)은 지원하지 않고 읽을 때 무시한다 (서버 로그에 개수가 찍힘). 옛날 `accounts.txt`는 지우고 새로 가입할 것
+- **로그인 실패 제한:** 같은 닉네임으로 비밀번호를 5번 연속 틀리면 30초 동안 로그인이 막힌다 (맞는 비밀번호도 거절). 로그인에 성공하면 실패 횟수가 초기화된다. 없는 닉네임은 기록하지 않는다
+- **한 줄 길이 제한:** 클라이언트가 보내는 한 줄은 최대 500자(`Protocol.MAX_LINE`). 넘으면 서버가 `/ERROR|메시지가 너무 깁니다 (최대 500자)`를 보내고 연결을 끊는다
+- **닉네임 대소문자 구분:** `Abc`와 `abc`는 서로 다른 계정이다 (그대로 유지, 테스트 15~19번)
+
+2주차 준비
+- `ClientHandler`의 `currentRoom`, `player`를 `volatile`로 바꿈 (다른 스레드가 방을 읽을 수 있으므로)
+- 방 번호는 `Server.issueRoomId()`로 받는다 (`incrementAndGet()`이라 첫 방이 1번)
+- 클라이언트: 서버가 `/ERROR`를 보내도 로그인 후에는 연결을 끊지 않고 안내창만 띄운다 (`MainFrame`)
+- 클라이언트: 로그인 화면에서 서버 주소(IP)를 입력할 수 있다. 같은 컴퓨터면 `localhost` 그대로 두면 된다

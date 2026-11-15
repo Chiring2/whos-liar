@@ -19,6 +19,7 @@ import javax.swing.border.EmptyBorder;
 
 public class LoginPanel extends JPanel {
 
+    private final JTextField serverField;
     private final JTextField nicknameField;
     private final JPasswordField passwordField;
     private final JButton loginButton;
@@ -38,6 +39,16 @@ public class LoginPanel extends JPanel {
         );
         titleLabel.setFont(
             new Font("SansSerif", Font.BOLD, 28)
+        );
+
+        // 서버 주소
+        JLabel serverLabel = new JLabel(
+            "서버 주소", SwingConstants.CENTER
+        );
+
+        serverField = new JTextField("localhost", 26);
+        serverField.setPreferredSize(
+            new Dimension(460, 38)
         );
 
         // 닉네임
@@ -63,8 +74,8 @@ public class LoginPanel extends JPanel {
         // 입력 규칙
         JLabel ruleLabel = new JLabel(
             "<html><center>"
-            + "닉네임: 한글(자음·모음 포함)·영문·숫자 2~8자 (NONE 불가)"
-            + "<br>비밀번호: 4~12자, 영문·숫자·기호 각 1개 이상 (| 사용 불가)"
+            + "닉네임: 한글(자음·모음 포함)·영문·숫자 2~8자 (NONE 불가, 대소문자 구분)"
+            + "<br>비밀번호: 영문·숫자 4~12자"
             + "</center></html>",
             SwingConstants.CENTER
         );
@@ -91,29 +102,33 @@ public class LoginPanel extends JPanel {
             e -> loginButton.doClick()
         );
 
-        // 회원가입 화면 이동
-        registerButton.addActionListener(
-            e -> mainFrame.showRegister()
-        );
+        // 회원가입 화면 이동 (입력한 서버 주소를 회원가입에도 쓰도록 저장)
+        registerButton.addActionListener(e -> {
+            mainFrame.setServerHost(serverField.getText());
+            mainFrame.showRegister();
+        });
 
         // 화면 배치
         addRow(formPanel, titleLabel, 0, 0, 25);
 
-        addRow(formPanel, nicknameLabel, 1, 0, 3);
-        addRow(formPanel, nicknameField, 2, 0, 14);
+        addRow(formPanel, serverLabel, 1, 0, 3);
+        addRow(formPanel, serverField, 2, 0, 14);
 
-        addRow(formPanel, passwordLabel, 3, 0, 3);
-        addRow(formPanel, passwordField, 4, 0, 16);
+        addRow(formPanel, nicknameLabel, 3, 0, 3);
+        addRow(formPanel, nicknameField, 4, 0, 14);
 
-        addRow(formPanel, ruleLabel, 5, 0, 20);
+        addRow(formPanel, passwordLabel, 5, 0, 3);
+        addRow(formPanel, passwordField, 6, 0, 16);
 
-        addRow(formPanel, centerButton(loginButton), 6, 0, 8);
-        addRow(formPanel, centerButton(registerButton), 7, 0, 0);
+        addRow(formPanel, ruleLabel, 7, 0, 20);
+
+        addRow(formPanel, centerButton(loginButton), 8, 0, 8);
+        addRow(formPanel, centerButton(registerButton), 9, 0, 0);
 
         add(formPanel);
     }
 
-    // 모든 요소를 같은 가로 기준으로 배치
+    
     private static void addRow(
             JPanel panel,
             java.awt.Component item,
@@ -132,7 +147,7 @@ public class LoginPanel extends JPanel {
         panel.add(item, c);
     }
 
-    // 버튼 중앙 정렬
+    
     private static JPanel centerButton(JButton button) {
 
         JPanel panel = new JPanel(
@@ -161,6 +176,7 @@ public class LoginPanel extends JPanel {
             return;
         }
 
+        mainFrame.setServerHost(serverField.getText());
         mainFrame.login(nickname, password);
     }
 
@@ -174,6 +190,7 @@ public class LoginPanel extends JPanel {
     // 서버 요청 중 입력 방지
     public void setBusy(boolean busy) {
 
+        serverField.setEnabled(!busy);
         nicknameField.setEnabled(!busy);
         passwordField.setEnabled(!busy);
 
