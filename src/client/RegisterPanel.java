@@ -17,6 +17,7 @@ import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.border.EmptyBorder;
+import common.Protocol;
 
 public class RegisterPanel extends JPanel {
 
@@ -29,7 +30,7 @@ public class RegisterPanel extends JPanel {
 
     public RegisterPanel(MainFrame mainFrame) {
 
-        // 전체 회원가입 영역 중앙 정렬
+        
         setLayout(new GridBagLayout());
 
         JPanel formPanel = new JPanel(new GridBagLayout());
@@ -107,7 +108,6 @@ public class RegisterPanel extends JPanel {
             e -> mainFrame.showLogin()
         );
 
-        // 중앙 정렬 배치
         addRow(formPanel, titleLabel, 0, 0, 24);
 
         addRow(formPanel, nicknameLabel, 1, 0, 3);
@@ -127,7 +127,6 @@ public class RegisterPanel extends JPanel {
         add(formPanel);
     }
 
-    // 공통 가로 배치
     private static void addRow(
             JPanel panel,
             java.awt.Component item,
@@ -146,7 +145,6 @@ public class RegisterPanel extends JPanel {
         panel.add(item, c);
     }
 
-    // 버튼 중앙 정렬
     private static JPanel centerButton(JButton button) {
 
         JPanel panel = new JPanel(
@@ -177,6 +175,21 @@ public class RegisterPanel extends JPanel {
 
                 return;
             }
+            
+
+         // 비밀번호 형식 검사
+         // 영문·숫자만 4~12자 허용
+         if (!new String(password).matches(Protocol.PW_PATTERN)) {
+
+             JOptionPane.showMessageDialog(
+                 this,
+                 "비밀번호는 영문·숫자만 4~12자로 입력해주세요.\n"
+                 + "특수문자, 한글, 공백은 사용할 수 없습니다."
+             );
+
+             return;
+         }
+
 
             // 비밀번호 일치 검사
             if (!Arrays.equals(password, confirm)) {
@@ -225,6 +238,6 @@ public class RegisterPanel extends JPanel {
         registerButton.setEnabled(!busy);
         backButton.setEnabled(!busy);
 
-        // 버튼 글자는 항상 '가입하기'로 유지
+        
     }
 }

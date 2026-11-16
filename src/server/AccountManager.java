@@ -165,19 +165,29 @@ public class AccountManager {
         try (BufferedReader in = new BufferedReader(
                 new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
             String line;
+            int skipped = 0; // 읽을 수 없는 줄 수
             while ((line = in.readLine()) != null) {
-                Account a = Account.fromLine(line.trim());
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                Account a = Account.fromLine(trimmed);
                 if (a != null) {
                     accounts.put(a.getNickname(), a);
+                } else {
+                    skipped++;
                 }
             }
             Server.log("[계정] " + accounts.size() + "개 불러옴");
+            if (skipped > 0) {
+                Server.log("[계정] 형식이 맞지 않는 줄 " + skipped + "개는 무시함");
+            }
         } catch (IOException e) {
             Server.log("[계정] 파일 읽기 실패: " + e.getMessage());
         }
     }
 
-    /** 새 계정 한 줄을 파일 끝에 추가 (FileOutputStream의 두 번째 인자 true = 이어쓰기) */
+    // 새 계정 한 줄을 파일 끝에 추가 (FileOutputStream의 두 번째 인자 true = 이어쓰기)
     private void appendToFile(Account account) throws IOException {
         try (BufferedWriter out = new BufferedWriter(
                 new OutputStreamWriter(new FileOutputStream(filePath, true), StandardCharsets.UTF_8))) {

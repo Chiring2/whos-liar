@@ -98,7 +98,7 @@ src/test/AccountManagerTest.java AccountManager 단독 테스트
 ## 2주차 전 정리 (최예린)
 
 계정·서버 보안
-- **솔트:** 계정마다 랜덤 솔트를 붙여서 SHA-256 해시를 저장한다. 같은 비밀번호도 저장값이 달라진다. 계정 파일 형식은 `닉네임:솔트:해시값`. 솔트가 없던 옛날 줄(`닉네임:해시값`)도 그대로 읽어서 로그인된다
+- **솔트:** 계정마다 랜덤 솔트를 붙여서 SHA-256 해시를 저장한다. 같은 비밀번호도 저장값이 달라진다. 계정 파일 형식은 `닉네임:솔트:해시값`. 솔트가 없던 옛날 줄(`닉네임:해시값`)은 지원하지 않고 읽을 때 무시한다 (서버 로그에 개수가 찍힘). 옛날 `accounts.txt`는 지우고 새로 가입할 것
 - **로그인 실패 제한:** 같은 닉네임으로 비밀번호를 5번 연속 틀리면 30초 동안 로그인이 막힌다 (맞는 비밀번호도 거절). 로그인에 성공하면 실패 횟수가 초기화된다. 없는 닉네임은 기록하지 않는다
 - **한 줄 길이 제한:** 클라이언트가 보내는 한 줄은 최대 500자(`Protocol.MAX_LINE`). 넘으면 서버가 `/ERROR|메시지가 너무 깁니다 (최대 500자)`를 보내고 연결을 끊는다
 - **닉네임 대소문자 구분:** `Abc`와 `abc`는 서로 다른 계정이다 (그대로 유지, 테스트 15~19번)
@@ -108,3 +108,23 @@ src/test/AccountManagerTest.java AccountManager 단독 테스트
 - 방 번호는 `Server.issueRoomId()`로 받는다 (`incrementAndGet()`이라 첫 방이 1번)
 - 클라이언트: 서버가 `/ERROR`를 보내도 로그인 후에는 연결을 끊지 않고 안내창만 띄운다 (`MainFrame`)
 - 클라이언트: 로그인 화면에서 서버 주소(IP)를 입력할 수 있다. 같은 컴퓨터면 `localhost` 그대로 두면 된다
+
+## 방 만들기 · 입장 · 나가기 (2주차, 최예린)
+
+```
+src/server/Room.java       방 하나: 참가자(입장 순서), 방장, 설정값, 상태
+src/server/Server.java     createRoom() / findRoom() / removeRoom()
+src/server/ClientHandler   /ROOM_CREATE, /ROOM_JOIN, /ROOM_LEAVE 처리
+src/test/RoomTest.java     서버를 띄우고 소켓 클라이언트로 확인하는 통합 테스트 (45개 항목)
+```
+
+- **Room.join(Player, 비밀번호):** 삭제된 방 → 게임 중 → 만석 → 비밀번호 순서로 확인. 성공 null, 실패면 `/ROOM_JOIN_FAIL`로 보낼 사유 (`Room.ERR_*`). 첫 입장자가 방장
+- **Room.leave(Player):** 방장이 나가면 입장 순서상 다음 사람에게 위임하고, 방 전체에 `/SYSTEM|○○님이 새 방장이 되었습니다.`를 보냄 (창을 그냥 닫아도 똑같이). 0명이 되면 true를 돌려주고 방을 닫아서, 삭제되는 사이에 누가 들어오지 못하게 함
+- **동시성:** 참가자 목록·방장·상태를 다루는 메서드는 모두 synchronized. 마지막 자리에 여러 명이 동시에 들어와도 한 명만 성공 (RoomTest 10번)
+- **broadcast:** 참가자 목록을 복사한 뒤 잠금을 풀고 전송 (느린 클라이언트 때문에 방 전체가 멈추지 않게)
+- **방 생성:** 설정값 검사(제목 1~20자·`, ;` 금지, 인원 3~8, 라운드 1~10, 제한시간 10~60초, 모드 NORMAL/FOOL/SPY, 방 비밀번호 빈칸 또는 숫자 4자리)는 ClientHandler가 하고 실패하면 `/ERROR`. 만든 사람을 먼저 방에 넣은 뒤 방 목록에 올림
+- **보내는 순서:** `/ROOM_JOIN_OK`(본인) → `/ROOM_INFO`·`/PLAYERS`(방 전체) → `/SYSTEM` 입장 알림
+- **게임 시작은 방장의 `/GAME_START`로만.** 정원이 다 차도 자동으로 시작하지 않는다 (2주차 회의)
+- `/ROOM_LEAVE`와 연결 끊김은 같은 `leaveCurrentRoom()`으로 정리, `/ROOM_LEAVE`일 때만 본인에게 `/ROOM_LEFT`
+
+통합 테스트: 다른 서버를 끈 상태에서 `java -cp out test.RoomTest` (accounts.txt에 테스트 계정 rt1~rt8이 추가됨)

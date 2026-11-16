@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import common.Protocol;
 
-/**
+/*
  * Who's Liar 서버의 시작점.
  * - 포트 5000에서 접속을 계속 받고(accept), 접속 하나마다 ClientHandler 스레드를 만든다.
  * - 접속자 목록과 방 목록을 가지고 있다.
@@ -36,7 +36,7 @@ public class Server {
     private final Set<ClientHandler> handlers = ConcurrentHashMap.newKeySet();
 
     // 로그인한 사용자 목록 (닉네임 → 핸들러)
-    // 여러 스레드가 동시에 넣고 빼므로 ConcurrentHashMap 사용 (수업의 Vector/ArrayList 역할)
+    // 여러 스레드가 동시에 넣고 빼므로 ConcurrentHashMap 사용 
     private final ConcurrentHashMap<String, ClientHandler> online = new ConcurrentHashMap<>();
 
     // 방 목록 (방 번호 → 방)  ※ 2주차에 사용
@@ -48,14 +48,14 @@ public class Server {
     // 접속 순서 번호 (로그용)
     private final AtomicInteger connectionCount = new AtomicInteger(0);
 
-    // 계정 관리 (최예린). 서버 전체에서 하나만 만들어 모든 ClientHandler가 같이 쓴다
+    // 계정 관리, 서버 전체에서 하나만 만들어 모든 ClientHandler가 같이 쓴다
     private final AccountManager accountManager = new AccountManager("accounts.txt");
 
     public static void main(String[] args) {
         new Server().start();
     }
 
-    /**
+    /*
      * 서버 소켓을 열고 접속을 계속 받는다. stop()이 불릴 때까지 돌아오지 않는다.
      * GUI에서는 화면이 멈추지 않도록 별도 스레드에서 실행한다. (ServerFrame 참고)
      */
@@ -96,10 +96,7 @@ public class Server {
         }
     }
 
-    /**
-     * 서버를 끈다. 서버 소켓을 닫아 accept() 대기를 깨우고, 모든 접속을 끊는다.
-     * (수업 예제 주석에 있던 "ServerSocket.close()로 accept()를 깨워서 종료하는 방법")
-     */
+    // 서버를 끈다. 서버 소켓을 닫아 accept() 대기를 깨우고, 모든 접속을 끊는다.
     public void stop() {
         if (!running) {
             return;
@@ -128,14 +125,14 @@ public class Server {
         }
     }
 
-    /** 접속이 끝난 핸들러를 목록에서 뺀다. (ClientHandler.disconnect에서 호출) */
+    // 접속이 끝난 핸들러를 목록에서 뺀다. (ClientHandler.disconnect에서 호출)
     public void removeHandler(ClientHandler handler) {
         handlers.remove(handler);
     }
 
     // ===================== 접속자 관리 =====================
 
-    /**
+    /*
      * 로그인한 사용자를 접속자 목록에 등록한다.
      * putIfAbsent는 "확인 + 등록"을 한 번에 처리하므로,
      * 같은 닉네임 두 접속이 거의 동시에 와도 하나만 성공한다.
@@ -151,7 +148,7 @@ public class Server {
         return added;
     }
 
-    /**
+    /*
      * 접속자 목록에서 뺀다.
      * remove(key, value)로 "내 핸들러일 때만" 지워서, 혹시 모를 다른 접속의 등록을 지우지 않게 한다.
      */
@@ -172,21 +169,21 @@ public class Server {
 
     // ===================== 전송 =====================
 
-    /** 정해진 대상들에게 같은 메시지를 보낸다. (방 안 전체, 로비 전체 등) */
+    // 정해진 대상들에게 같은 메시지를 보낸다. 
     public void broadcast(Collection<ClientHandler> targets, String msg) {
         for (ClientHandler h : targets) {
             h.send(msg);
         }
     }
 
-    /** 로그인한 모든 사람에게 보낸다. */
+    // 로그인한 모든 사람에게 보낸다. 
     public void broadcastAll(String msg) {
         broadcast(online.values(), msg);
     }
 
     // ===================== 방 (2주차) =====================
 
-    /** /ROOM_LIST 응답용 문자열. 방이 없으면 빈 문자열 → "/ROOM_LIST|" */
+    // /ROOM_LIST 응답용 문자열. 방이 없으면 빈 문자열 → "/ROOM_LIST|" */
     public String getRoomListString() {
         StringBuilder sb = new StringBuilder();
         for (Room room : rooms.values()) {
@@ -198,18 +195,40 @@ public class Server {
         return sb.toString();
     }
 
-    /** 새 방 번호를 발급한다. incrementAndGet()이라 첫 방이 1번이다. (프로토콜 예시와 같음) */
+    // 새 방 번호를 발급한다. 
     public int issueRoomId() {
         return nextRoomId.incrementAndGet();
     }
 
-    // TODO(2주차) createRoom(...), findRoom(id), removeRoom(id) 등 추가
+    /*
+     * 방을 만들고 만든 사람을 첫 참가자(방장)로 넣은 뒤 방 목록에 등록한다. (2주차, 최예린)
+     * 방장을 먼저 넣고 나서 목록에 올리는 이유: 목록에 0명짜리 방이 잠깐이라도 보이면
+     * 다른 사람이 먼저 들어와 방장이 바뀔 수 있기 때문
+     */
+    public Room createRoom(String title, int maxPlayers, int rounds, int turnLimit,
+                           String mode, String password, Player creator) {
+        Room room = new Room(issueRoomId(), title, maxPlayers, rounds, turnLimit, mode, password);
+        room.join(creator, password);   // 새 방이라 실패할 일이 없음 (0명, 대기 중, 비밀번호 같음)
+        rooms.put(room.getId(), room);
+        log(room.getId() + "번 방 생성: " + title + " (방장 " + creator.getNickname() + ")");
+        return room;
+    }
+
+    // 방 번호로 방을 찾는다. 없으면 null
+    public Room findRoom(int id) {
+        return rooms.get(id);
+    }
+
+    // 방 목록에서 뺀다. 마지막 사람이 나갔을 때 ClientHandler.leaveCurrentRoom()이 부른다
+    public void removeRoom(int id) {
+        rooms.remove(id);
+    }
 
     // ===================== 로그 =====================
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
-    /**
+    /*
      * 로그를 콘솔에 찍고, GUI가 있으면 화면에도 보낸다.
      * 여러 스레드가 동시에 찍어도 줄이 섞이지 않게 synchronized
      */
@@ -224,12 +243,12 @@ public class Server {
 
     // ===================== 화면 알림 (서버 GUI) =====================
 
-    /** 서버 화면을 등록한다. (ServerFrame에서 호출) */
+    // 서버 화면을 등록한다. (ServerFrame에서 호출)
     public static void setListener(ServerListener l) {
         listener = l;
     }
 
-    /** 접속자 목록이 바뀌었음을 화면에 알린다. 닉네임을 가나다순으로 정렬해서 보낸다 */
+    // 접속자 목록이 바뀌었음을 화면에 알린다. 닉네임을 가나다순으로 정렬해서 보낸다 
     private void notifyOnline() {
         ServerListener l = listener;
         if (l != null) {
