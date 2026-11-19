@@ -254,11 +254,35 @@ public class MainFrame extends JFrame {
                  }
                  break;
              }
+             
+             // 게임 시작 카운트다운 수신
+             case Protocol.COUNTDOWN:
+            	try {
+            		int seconds = Integer.parseInt(detail.trim());
 
-             // 시스템 메시지 수신
-             case Protocol.SYSTEM:
-                 waitingRoomPanel.addSystemMessage(detail);
-                 break;
+            		if ("WAITING".equals(currentScreen)
+            				&& seconds >= 0 && seconds <= 5) {
+            			waitingRoomPanel.updateCountdown(seconds);
+            		 }
+            		} catch (NumberFormatException e) {
+            			System.out.println(
+            			"잘못된 카운트다운 값: " + detail
+                  );
+              }
+              break;
+
+
+
+              // 시스템 메시지 수신
+             	case Protocol.SYSTEM:
+             		waitingRoomPanel.addSystemMessage(detail);
+
+             		// 서버가 카운트다운 종료를 알린 경우
+             		if (detail.startsWith("게임을 시작합니다!")) {
+             			waitingRoomPanel.finishCountdown();
+             		}
+             		break;
+
 
              // 방 나가기 완료
              case Protocol.ROOM_LEFT:

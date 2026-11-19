@@ -200,7 +200,29 @@ public class Server {
         return nextRoomId.incrementAndGet();
     }
 
-    // TODO(2주차) createRoom(...), findRoom(id), removeRoom(id) 등 추가
+    /*
+     * 방을 만들고 만든 사람을 첫 참가자(방장)로 넣은 뒤 방 목록에 등록한다. (2주차, 최예린)
+     * 방장을 먼저 넣고 나서 목록에 올리는 이유: 목록에 0명짜리 방이 잠깐이라도 보이면
+     * 다른 사람이 먼저 들어와 방장이 바뀔 수 있기 때문
+     */
+    public Room createRoom(String title, int maxPlayers, int rounds, int turnLimit,
+                           String mode, String password, Player creator) {
+        Room room = new Room(issueRoomId(), title, maxPlayers, rounds, turnLimit, mode, password);
+        room.join(creator, password);   // 새 방이라 실패할 일이 없음 (0명, 대기 중, 비밀번호 같음)
+        rooms.put(room.getId(), room);
+        log(room.getId() + "번 방 생성: " + title + " (방장 " + creator.getNickname() + ")");
+        return room;
+    }
+
+    // 방 번호로 방을 찾는다. 없으면 null
+    public Room findRoom(int id) {
+        return rooms.get(id);
+    }
+
+    // 방 목록에서 뺀다. 마지막 사람이 나갔을 때 ClientHandler.leaveCurrentRoom()이 부른다
+    public void removeRoom(int id) {
+        rooms.remove(id);
+    }
 
     // ===================== 로그 =====================
 

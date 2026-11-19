@@ -16,6 +16,9 @@ public class WaitingRoomPanel extends JPanel {
     private final JLabel infoLabel =
         new JLabel("방 정보를 기다리는 중...");
     private final JLabel hostLabel = new JLabel("방장: -");
+    // 게임 시작 카운트다운 표시
+    private final JLabel countdownLabel =
+        new JLabel(" ", SwingConstants.CENTER);
 
     private final DefaultListModel<String> playerModel =
         new DefaultListModel<>();
@@ -40,11 +43,16 @@ public class WaitingRoomPanel extends JPanel {
             new Font("SansSerif", Font.BOLD, 25)
         );
 
+        countdownLabel.setFont(
+        	new Font("SansSerif", Font.BOLD, 22)
+        );
+
         JPanel top = new JPanel(
             new BorderLayout(0, 6)
         );
 
         top.add(titleLabel, BorderLayout.NORTH);
+        top.add(countdownLabel, BorderLayout.CENTER);
         top.add(infoLabel, BorderLayout.SOUTH);
 
         add(top, BorderLayout.NORTH);
@@ -194,6 +202,30 @@ public class WaitingRoomPanel extends JPanel {
     public void setHost(boolean host) {
         startButton.setEnabled(host);
     }
+    
+
+    // 서버 카운트다운 메시지 처리
+    public void updateCountdown(int seconds) {
+
+    	// 0은 카운트다운 취소
+    	if (seconds == 0) {
+
+    		countdownLabel.setText(
+    		"게임 시작이 취소되었습니다.");
+    	} 
+    	else if (seconds > 0) {
+
+    		countdownLabel.setText(
+            "게임 시작까지 " + seconds + "초"
+         );
+     }
+ }
+
+ // 카운트다운 완료 표시
+ public void finishCountdown() {
+     countdownLabel.setText("카운트다운 완료");
+ }
+
 
     // 일반 채팅 표시
     public void addChat(String nickname, String message) {
@@ -225,6 +257,7 @@ public class WaitingRoomPanel extends JPanel {
         titleLabel.setText("대기실");
         infoLabel.setText("방 정보를 기다리는 중...");
         hostLabel.setText("방장: -");
+        countdownLabel.setText(" ");
 
         playerModel.clear();
         chatArea.setText("");

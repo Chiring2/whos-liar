@@ -103,21 +103,22 @@ public class CreateRoomDialog extends JDialog {
     // 방 생성 버튼 클릭
     private void createRoom() {
 
-        String title = titleField.getText().trim();
+    	String title = titleField.getText().trim();
 
-        // 방 제목 검사
-        if (title.length() < 1 || title.length() > 20
-                || title.contains("|")
-                || title.contains(";")
-                || title.contains("\n")
-                || title.contains("\r")) {
+    	// 방 제목 검사
+    	if (title.length() < 1 || title.length() > 20
+    	        || title.contains("|")
+    	        || title.contains(";")
+    	        || title.contains(",")
+    	        || title.contains("\n")
+    	        || title.contains("\r")) {
 
-            JOptionPane.showMessageDialog(
-                this,
-                "방 제목은 1~20자이며 | 와 ; 기호를 사용할 수 없습니다."
-            );
-            return;
-        }
+    	    JOptionPane.showMessageDialog(
+    	        this,
+    	        "방 제목은 1~20자이며 쉼표(,), |, ; 기호를 사용할 수 없습니다."
+    	    );
+    	    return;
+    	}
 
         // 숫자 입력값 확인
         try {

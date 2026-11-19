@@ -134,11 +134,48 @@ public class ClientHandler implements Runnable {
             }
 
             case Protocol.ROOM_LIST:
-                // 지금은 방이 없으니 "/ROOM_LIST|" 가 간다. 방 기능은 2주차에 채움
                 send(Protocol.make(Protocol.ROOM_LIST, server.getRoomListString()));
                 break;
 
-            // TODO(2주차) ROOM_CREATE, ROOM_JOIN, ROOM_LEAVE, CHAT ...
+            // ----- 방 관리 (2주차, 예린) -----
+            case Protocol.ROOM_CREATE: {
+                // /ROOM_CREATE|제목|최대인원|라운드|제한시간|모드|비밀번호  (공개방이면 비밀번호 칸이 빈 값)
+                String[] v = Protocol.split(line, 7);
+                if (v.length < 7) {
+                    sendError("방 생성 형식이 올바르지 않습니다");
+                    return;
+                }
+                handleRoomCreate(v[1], v[2], v[3], v[4], v[5], v[6]);
+                break;
+            }
+
+            case Protocol.ROOM_JOIN: {
+                // /ROOM_JOIN|방번호|비밀번호  (옛 클라이언트가 /ROOM_JOIN|1 만 보내도 공개방이면 들어가게 함)
+                String[] v = Protocol.split(line, 3);
+                if (v.length < 2) {
+                    send(Protocol.make(Protocol.ROOM_JOIN_FAIL, "형식이 올바르지 않습니다"));
+                    return;
+                }
+                handleRoomJoin(v[1], v.length < 3 ? "" : v[2]);
+                break;
+            }
+
+            case Protocol.ROOM_LEAVE:
+                handleRoomLeave();
+                break;
+
+            // ----- 방 안 채팅·게임 시작 (현규 담당) -----
+            case Protocol.CHAT: {
+                // /CHAT|내용  (내용에 | 가 있어도 잘리지 않게 2개로만 나눔)
+                String[] v = Protocol.split(line, 2);
+                handleChat(v.length < 2 ? "" : v[1]);
+                break;
+            }
+
+            case Protocol.GAME_START:
+                handleGameStart();
+                break;
+
             // TODO(3주차) CARD_PICK, SPEAK, VOTE, GUESS ...
 
             default:
@@ -213,6 +250,266 @@ public class ClientHandler implements Runnable {
         send(Protocol.make(Protocol.LOGIN_OK, nick));
     }
 
+    // ===================== 방 만들기 · 입장 · 나가기 (2주차, 예린) =====================
+
+    private static final int MIN_MAX_PLAYERS = 3, MAX_MAX_PLAYERS = 8;
+    private static final int MIN_ROUNDS = 1, MAX_ROUNDS = 10;
+    private static final int MIN_TURN = 10, MAX_TURN = 60;
+    private static final int MAX_TITLE = 20;
+    private static final String ROOM_PW_PATTERN = "[0-9]{4}";   // 방 비밀번호: 숫자 4자리 (공개방이면 빈 값)
+
+    /*
+     * /ROOM_CREATE 처리
+     * 순서: 이미 방에 있는지 → 설정값 검사(제목, 숫자 범위, 모드, 비밀번호) → 방 생성(만든 사람이 방장)
+     *       → 본인에게 /ROOM_JOIN_OK → 방 정보·참가자 목록 → 시스템 메시지
+     * 설정값이 범위를 벗어나면 프로토콜 명세대로 /ERROR로 응답한다.
+     */
+    private void handleRoomCreate(String rawTitle, String maxStr, String roundStr,
+                                  String turnStr, String mode, String pw) {
+        if (currentRoom != null) {
+            sendError("이미 방에 들어가 있습니다");
+            return;
+        }
+
+        String title = rawTitle.trim();
+        if (title.isEmpty() || title.length() > MAX_TITLE) {
+            sendError("방 제목은 1~" + MAX_TITLE + "자여야 합니다");
+            return;
+        }
+        // , 와 ; 는 방 목록(/ROOM_LIST|1,제목,3/6,...;2,...)의 구분자라서 제목에 들어가면 목록이 깨진다
+        if (title.contains(Protocol.LIST_SEP) || title.contains(Protocol.ROOM_SEP)) {
+            sendError("방 제목에 , ; 는 쓸 수 없습니다");
+            return;
+        }
+
+        int maxPlayers = parseInRange(maxStr, MIN_MAX_PLAYERS, MAX_MAX_PLAYERS);
+        int rounds = parseInRange(roundStr, MIN_ROUNDS, MAX_ROUNDS);
+        int turnLimit = parseInRange(turnStr, MIN_TURN, MAX_TURN);
+        if (maxPlayers < 0 || rounds < 0 || turnLimit < 0) {
+            sendError("방 설정 범위: 인원 " + MIN_MAX_PLAYERS + "~" + MAX_MAX_PLAYERS
+                    + "명, 라운드 " + MIN_ROUNDS + "~" + MAX_ROUNDS
+                    + ", 제한시간 " + MIN_TURN + "~" + MAX_TURN + "초");
+            return;
+        }
+
+        if (!mode.equals("NORMAL") && !mode.equals("FOOL") && !mode.equals("SPY")) {
+            sendError("게임 모드는 NORMAL, FOOL, SPY 중 하나여야 합니다");
+            return;
+        }
+
+        if (!pw.isEmpty() && !pw.matches(ROOM_PW_PATTERN)) {
+            sendError("방 비밀번호는 빈칸 또는 숫자 4자리여야 합니다");
+            return;
+        }
+
+        Player me = new Player(this);
+        Room room = server.createRoom(title, maxPlayers, rounds, turnLimit, mode, pw, me);
+        currentRoom = room;
+        player = me;
+
+        sendRoomEntered(room, nickname + "님이 방을 만들었습니다.");
+    }
+
+    /*
+     * /ROOM_JOIN 처리
+     * 순서: 이미 방에 있는지 → 방 번호로 방 찾기 → Room.join(삭제됨·게임 중·만석·비밀번호 확인)
+     *       → 성공하면 본인에게 /ROOM_JOIN_OK → 방 전체에 정보·참가자 목록 → 입장 알림
+     * 정원이 다 차도 자동으로 시작하지 않는다. 게임 시작은 방장의 /GAME_START로만 (2주차 회의)
+     */
+    private void handleRoomJoin(String idStr, String pw) {
+        if (currentRoom != null) {
+            send(Protocol.make(Protocol.ROOM_JOIN_FAIL, "이미 방에 들어가 있습니다"));
+            return;
+        }
+
+        Room room = null;
+        try {
+            room = server.findRoom(Integer.parseInt(idStr.trim()));
+        } catch (NumberFormatException e) {
+            // 숫자가 아닌 방 번호는 없는 방으로 처리
+        }
+        if (room == null) {
+            send(Protocol.make(Protocol.ROOM_JOIN_FAIL, Room.ERR_CLOSED));
+            return;
+        }
+
+        Player me = new Player(this);
+        String joinError = room.join(me, pw);   // 확인과 추가를 Room 안에서 한 번에 (synchronized)
+        if (joinError != null) {
+            send(Protocol.make(Protocol.ROOM_JOIN_FAIL, joinError));
+            return;
+        }
+        currentRoom = room;
+        player = me;
+
+        sendRoomEntered(room, nickname + "님이 입장했습니다.");
+        Server.log(nickname + " → " + room.getId() + "번 방 입장 (" + room.getPlayerCount() + "/" + room.getMaxPlayers() + ")");
+
+    }
+
+    /*
+     * 방 만들기·입장에 성공했을 때 보내는 메시지 묶음.
+     * 순서가 중요하다: 클라이언트는 /ROOM_JOIN_OK를 받으면 대기실 화면을 새로 비우므로
+     * 그 뒤에 방 정보·참가자 목록·시스템 메시지를 보내야 화면에 남는다.
+     */
+    private void sendRoomEntered(Room room, String systemText) {
+        send(Protocol.make(Protocol.ROOM_JOIN_OK, String.valueOf(room.getId())));
+        room.broadcast(Protocol.make(Protocol.ROOM_INFO, room.getRoomInfoString()));
+        room.broadcast(Protocol.make(Protocol.PLAYERS, room.getPlayersString()));
+        broadcastSystem(room, systemText);
+    }
+
+    /*
+     * /ROOM_LEAVE 처리. 실제 정리는 연결이 끊겼을 때와 같은 leaveCurrentRoom()을 쓰고,
+     * 나간 본인에게만 /ROOM_LEFT를 보낸다 (클라이언트는 이걸 받고 로비로 돌아감).
+     */
+    private void handleRoomLeave() {
+        if (currentRoom == null) {
+            sendError("방에 들어가 있지 않습니다");
+            return;
+        }
+        leaveCurrentRoom();
+        send(Protocol.ROOM_LEFT);
+    }
+
+    // 문자열을 정수로 바꿔서 범위 안이면 그 값, 숫자가 아니거나 범위 밖이면 -1
+    private static int parseInRange(String s, int min, int max) {
+        try {
+            int n = Integer.parseInt(s.trim());
+            return (n < min || n > max) ? -1 : n;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    // ===================== 방 안 채팅 · 시스템 메시지 (2주차, 현규) =====================
+
+    /*
+     * /CHAT|내용 처리
+     * 순서: 방에 있는지 → 채팅 가능한 단계인지 → 내용 정리(줄바꿈 제거, 100자 자르기) → 같은 방 전체에 전달
+     * 다른 방이나 로비에는 가지 않는다.
+     */
+    private void handleChat(String rawText) {
+        Room room = currentRoom;   // volatile을 한 번만 읽어서 중간에 바뀌어도 같은 방으로 처리
+        if (room == null) {
+            sendError("방에 들어가 있지 않습니다");
+            return;
+        }
+
+        // 대기실(WAIT)에서는 자유롭게 채팅.
+        // 게임 중(PLAY)에는 자유 채팅 단계에서만 허용해야 하는데, 게임 단계는 3주차에 생기므로 지금은 막아 둔다.
+        // TODO(3주차) 게임 중이면 FREE_CHAT 단계인지 확인해서 허용
+        if (room.getState() != RoomState.WAIT) {
+            sendError("지금은 채팅할 수 없습니다");
+            return;
+        }
+
+        String text = Protocol.clean(rawText);   // 줄바꿈 제거 + 100자로 자르기
+        if (text.isEmpty()) {
+            return;   // 빈 채팅은 조용히 무시
+        }
+
+        // S→방 전체: /CHAT|닉네임|내용
+        room.broadcast(Protocol.make(Protocol.CHAT, nickname, text));
+    }
+
+    /*
+     * 방 전체에 시스템 메시지(/SYSTEM|내용)를 보낸다.
+     * 입장(예린 /ROOM_JOIN), 퇴장(leaveCurrentRoom), 단계 전환(3주차)에서 같이 쓴다.
+     */
+    public static void broadcastSystem(Room room, String text) {
+        room.broadcast(Protocol.make(Protocol.SYSTEM, text));
+    }
+
+    // ===================== 방 나가기 공통 처리 (2주차, 현규) =====================
+
+    /*
+     * 지금 있는 방에서 나간다. 연결이 끊겼을 때(disconnect)와 /ROOM_LEAVE에서 같이 쓰려고 만든 메서드.
+     * 1) 시작 카운트다운 중이면 취소 (/COUNTDOWN|0)
+     * 2) 방에서 빼기 (방장 위임, 0명 확인은 Room.leave가 함)
+     * 3) 0명이 되면 방 삭제, 아니면 남은 사람에게 퇴장 알림 + 참가자 목록·방 정보(방장이 바뀌었을 수 있음) 다시 보내기
+     *
+     * 나간 본인에게 /ROOM_LEFT를 보내는 건 /ROOM_LEAVE 쪽에서 한다 (disconnect는 보낼 대상이 없으니까).
+     */
+    public void leaveCurrentRoom() {
+        Room room = currentRoom;
+        Player me = player;
+        if (room == null || me == null) {
+            return;   // 로비에 있으면 할 일 없음
+        }
+
+        // 먼저 내 상태를 로비로 바꿔서, 나가는 중에 오는 채팅이 이 방으로 처리되지 않게 한다
+        currentRoom = null;
+        player = null;
+
+        Countdown.cancel(room);   // 카운트다운 중에 누가 나가면 취소 (프로토콜 문서 /COUNTDOWN 참고)
+
+        // Room.leave(Player): 방장 위임까지 처리하고, 0명이 되면 true
+        // 나가기 전후의 방장을 비교해서 방장이 바뀌었는지 알아낸다 (2주차 테스트 후 추가, 예린)
+        // 세 줄을 방 잠금 안에서 한 번에 해야, 그 사이 다른 사람이 나가서 방장이 또 바뀌는 일이 섞이지 않는다
+        Player oldHost, newHost;
+        boolean empty;
+        synchronized (room) {
+            oldHost = room.getHost();
+            empty = room.leave(me);
+            newHost = room.getHost();
+        }
+
+        if (empty) {
+            server.removeRoom(room.getId());
+            Server.log(room.getId() + "번 방 삭제 (0명)");
+            return;
+        }
+
+        broadcastSystem(room, nickname + "님이 퇴장했습니다.");
+        // 방장이 나가서 다른 사람이 방장이 됐으면 방 전체에 알린다 (본인이 방장이 된 걸 알 수 있게)
+        if (newHost != null && newHost != oldHost) {
+            broadcastSystem(room, newHost.getNickname() + "님이 새 방장이 되었습니다.");
+        }
+        // 참가자 목록 "닉1,닉2,..." (입장 순서)
+        room.broadcast(Protocol.make(Protocol.PLAYERS, room.getPlayersString()));
+        // 방 정보 "제목|최대인원|라운드|제한시간|모드|방장" (방장이 바뀌었을 수 있으니 다시 보냄)
+        room.broadcast(Protocol.make(Protocol.ROOM_INFO, room.getRoomInfoString()));
+    }
+
+    // ===================== 게임 시작 검증 (2주차 6일차, 현규) =====================
+
+    /*
+     * /GAME_START 처리. 방장인지, 3명 이상인지, 대기 중(WAIT)인지 확인한 뒤
+     * 통과하면 시작 카운트다운(/COUNTDOWN 5→1)을 돌린다. 하나라도 안 맞으면 /ERROR.
+     */
+    private void handleGameStart() {
+        Room room = currentRoom;
+        Player me = player;
+        if (room == null || me == null) {
+            sendError("방에 들어가 있지 않습니다");
+            return;
+        }
+
+        // Room 안의 값을 한 번에 읽기 위해 방을 잠그고 검사한다 (그 사이 누가 나가거나 방장이 바뀌지 않게)
+        synchronized (room) {
+            if (room.getHost() != me) {
+                sendError("방장만 게임을 시작할 수 있습니다");
+                return;
+            }
+            if (room.getPlayerCount() < MIN_PLAYERS) {
+                sendError(MIN_PLAYERS + "명 이상 모여야 시작할 수 있습니다");
+                return;
+            }
+            if (room.getState() != RoomState.WAIT) {
+                sendError("이미 게임 중입니다");
+                return;
+            }
+            if (!Countdown.start(room)) {
+                sendError("이미 시작 카운트다운 중입니다");
+                return;
+            }
+        }
+        Server.log(room.getId() + "번 방 시작 카운트다운 (방장 " + nickname + ")");
+    }
+
+    private static final int MIN_PLAYERS = 3;   // 게임 시작 최소 인원
+
     // 회원가입 규칙 검사 (2주차 회의 기준)
     private String checkRegisterFormat(String nick, String pw) {
         if (nick.length() < 2 || nick.length() > 8) {
@@ -261,7 +558,13 @@ public class ClientHandler implements Runnable {
             closed = true;
         }
 
-        // TODO(2주차) 방에 있으면 방에서 나가기 처리 (방장 위임, 0명이면 방 삭제)
+        // 방에 있었으면 방에서 나가기 처리 (방장 위임, 0명이면 방 삭제, 남은 사람에게 퇴장 알림)
+        // 예외가 나도 아래 접속자 목록 정리와 소켓 닫기는 꼭 하도록 try로 감싼다
+        try {
+            leaveCurrentRoom();
+        } catch (RuntimeException e) {
+            Server.log(who() + " 방 퇴장 처리 중 오류: " + e);
+        }
         // TODO(3주차) 게임 중이면 이탈 처리 (라이어가 나가면 시민 승리 등)
 
         server.removeHandler(this); // 서버의 전체 접속 목록에서 빼기 (서버 종료 시 끊을 대상)
