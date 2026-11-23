@@ -176,7 +176,16 @@ public class ClientHandler implements Runnable {
                 handleGameStart();
                 break;
 
-            // TODO(3주차) CARD_PICK, SPEAK, VOTE, GUESS ...
+            // ----- 게임 진행 (3주차, 현규) -----
+            // 값이 하나뿐이라 모두 2개로만 나눈다 (발언·정답 내용에 | 가 있어도 잘리지 않게)
+            case Protocol.CARD_PICK:
+            case Protocol.SPEAK:
+            case Protocol.VOTE:
+            case Protocol.GUESS: {
+                String[] v = Protocol.split(line, 2);
+                handleGameAction(cmd, v.length < 2 ? "" : v[1]);
+                break;
+            }
 
             default:
                 sendError("알 수 없는 명령입니다: " + cmd);
@@ -397,11 +406,13 @@ public class ClientHandler implements Runnable {
         }
 
         // 대기실(WAIT)에서는 자유롭게 채팅.
-        // 게임 중(PLAY)에는 자유 채팅 단계에서만 허용해야 하는데, 게임 단계는 3주차에 생기므로 지금은 막아 둔다.
-        // TODO(3주차) 게임 중이면 FREE_CHAT 단계인지 확인해서 허용
+        // 게임 중(PLAY)에는 자유 채팅 단계에서만 허용한다 (발언·투표 중에 채팅으로 힌트를 주지 못하게) (3주차)
         if (room.getState() != RoomState.WAIT) {
-            sendError("지금은 채팅할 수 없습니다");
-            return;
+            Game game = Game.of(room);
+            if (game == null || game.getPhase() != GamePhase.FREE_CHAT) {
+                sendError("지금은 채팅할 수 없습니다");
+                return;
+            }
         }
 
         String text = Protocol.clean(rawText);   // 줄바꿈 제거 + 100자로 자르기
@@ -443,6 +454,12 @@ public class ClientHandler implements Runnable {
         player = null;
 
         Countdown.cancel(room);   // 카운트다운 중에 누가 나가면 취소 (프로토콜 문서 /COUNTDOWN 참고)
+
+        // 게임 중이면 게임에서도 빼기 (3명 미만이면 게임 종료, 라이어면 그 라운드 시민 승리) (3주차)
+        Game game = Game.of(room);
+        if (game != null) {
+            game.onPlayerLeft(me);
+        }
 
         // Room.leave(Player): 방장 위임까지 처리하고, 0명이 되면 true
         // 나가기 전후의 방장을 비교해서 방장이 바뀌었는지 알아낸다 (2주차 테스트 후 추가, 예린)
@@ -509,6 +526,41 @@ public class ClientHandler implements Runnable {
     }
 
     private static final int MIN_PLAYERS = 3;   // 게임 시작 최소 인원
+
+    // ===================== 게임 진행 요청 (3주차, 현규) =====================
+
+    /*
+     * /CARD_PICK, /SPEAK, /VOTE, /GUESS를 이 방의 Game에 넘긴다.
+     * 단계·차례·중복 같은 검사는 Game이 하고, 거절 사유를 돌려주면 /ERROR로 보낸다.
+     */
+    private void handleGameAction(String cmd, String value) {
+        Room room = currentRoom;
+        Player me = player;
+        Game game = Game.of(room);
+        if (room == null || me == null || game == null) {
+            sendError("게임 중이 아닙니다");
+            return;
+        }
+
+        String error;
+        switch (cmd) {
+            case Protocol.CARD_PICK:
+                error = game.onCardPick(me, value);
+                break;
+            case Protocol.SPEAK:
+                error = game.onSpeak(me, value);
+                break;
+            case Protocol.VOTE:
+                error = game.onVote(me, value);
+                break;
+            default: // Protocol.GUESS
+                error = game.onGuess(me, value);
+                break;
+        }
+        if (error != null) {
+            sendError(error);
+        }
+    }
 
     // 회원가입 규칙 검사 (2주차 회의 기준)
     private String checkRegisterFormat(String nick, String pw) {

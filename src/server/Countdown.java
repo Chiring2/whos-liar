@@ -9,7 +9,7 @@ import common.Protocol;
  * - 방장의 /GAME_START가 승인되면 start(room)으로 시작한다. (정원이 차도 자동 시작은 하지 않음)
  * - 방 전체에 1초마다 /COUNTDOWN|5 → 4 → 3 → 2 → 1 을 보낸다.
  * - 도중에 누가 나가면 cancel(room)으로 멈추고 /COUNTDOWN|0 을 보낸다 (0 = 취소).
- * - 끝까지 가면 게임을 시작한다 (실제 게임 진행은 3주차).
+ * - 끝까지 가면 Game.start(room)으로 게임을 시작한다 (3주차).
  *
  * Room.java(예린 담당)를 고치지 않으려고, 방별 카운트다운은 이 클래스 안의 Map에 보관한다.
  * 한 방에 카운트다운은 하나만 돌 수 있다.
@@ -90,8 +90,9 @@ public class Countdown implements Runnable {
     // 카운트다운이 끝났을 때
     private void onFinished() {
         Server.log(room.getId() + "번 방 게임 시작");
-        // TODO(3주차) 방 상태를 PLAY로 바꾸고 첫 라운드 시작 (/ROUND → /CARD_START ...)
-        //   지금은 게임 진행이 없어서 상태를 PLAY로 바꾸면 방이 계속 "게임 중"으로 남으므로 알림만 보낸다.
-        ClientHandler.broadcastSystem(room, "게임을 시작합니다! (게임 진행은 3주차에 추가 예정)");
+        // 지호 클라이언트가 이 문구("게임을 시작합니다!")로 카운트다운 완료를 표시하므로 문구는 그대로 둔다
+        ClientHandler.broadcastSystem(room, "게임을 시작합니다!");
+        // 방 상태를 게임 중으로 바꾸고 첫 라운드 시작 (3주차)
+        Game.start(room);
     }
 }
