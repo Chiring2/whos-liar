@@ -63,6 +63,7 @@ public class Protocol {
     public static final String VOTE_START = "/VOTE_START";
     public static final String VOTE = "/VOTE";                     // C→S  /VOTE|닉네임
     public static final String VOTE_STATUS = "/VOTE_STATUS";
+    public static final String VOTE_RESULT = "/VOTE_RESULT";       // S→방  /VOTE_RESULT|닉1:표수,닉2:표수 (3주차 추가: 투표가 끝나면 사람별 득표수, 표 많은 순)
     public static final String REVEAL = "/REVEAL";                 // S→방  /REVEAL|닉네임|득표수|정체 (동점이면 NONE)
     public static final String GUESS_START = "/GUESS_START";       // S→방  /GUESS_START|라이어닉네임|제한시간
     public static final String GUESS = "/GUESS";

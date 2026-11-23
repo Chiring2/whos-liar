@@ -109,22 +109,24 @@ src/test/AccountManagerTest.java AccountManager 단독 테스트
 - 클라이언트: 서버가 `/ERROR`를 보내도 로그인 후에는 연결을 끊지 않고 안내창만 띄운다 (`MainFrame`)
 - 클라이언트: 로그인 화면에서 서버 주소(IP)를 입력할 수 있다. 같은 컴퓨터면 `localhost` 그대로 두면 된다
 
-## 방 만들기 · 입장 · 나가기 (2주차, 최예린)
+## 게임 규칙·데이터와 로비 자동 갱신 (3주차, 최예린)
 
 ```
-src/server/Room.java       방 하나: 참가자(입장 순서), 방장, 설정값, 상태
-src/server/Server.java     createRoom() / findRoom() / removeRoom()
-src/server/ClientHandler   /ROOM_CREATE, /ROOM_JOIN, /ROOM_LEAVE 처리
-src/test/RoomTest.java     서버를 띄우고 소켓 클라이언트로 확인하는 통합 테스트 (45개 항목)
+src/server/GameRules.java     제시어·라이어 고르기, 투표 집계, 정답 판정, 점수 계산 (Game이 불러서 씀)
+src/server/words.txt          제시어 목록 (카테고리 7개, 단어 84개). "카테고리: 단어, 단어" 형식
+src/server/Room.java          startGame()/endGame()/getPlayers()/getRounds() 추가
+src/server/Server.java        roomListChanged(): 로비 방 목록 자동 갱신
+src/test/GameRulesTest.java   판정 함수 단독 테스트 (29개)
+src/test/GameFlowTest.java    서버를 띄우고 3명이 2라운드를 끝까지 하는 통합 테스트 (29개, 약 40초)
 ```
 
-- **Room.join(Player, 비밀번호):** 삭제된 방 → 게임 중 → 만석 → 비밀번호 순서로 확인. 성공 null, 실패면 `/ROOM_JOIN_FAIL`로 보낼 사유 (`Room.ERR_*`). 첫 입장자가 방장
-- **Room.leave(Player):** 방장이 나가면 입장 순서상 다음 사람에게 위임하고, 방 전체에 `/SYSTEM|○○님이 새 방장이 되었습니다.`를 보냄 (창을 그냥 닫아도 똑같이). 0명이 되면 true를 돌려주고 방을 닫아서, 삭제되는 사이에 누가 들어오지 못하게 함
-- **동시성:** 참가자 목록·방장·상태를 다루는 메서드는 모두 synchronized. 마지막 자리에 여러 명이 동시에 들어와도 한 명만 성공 (RoomTest 10번)
-- **broadcast:** 참가자 목록을 복사한 뒤 잠금을 풀고 전송 (느린 클라이언트 때문에 방 전체가 멈추지 않게)
-- **방 생성:** 설정값 검사(제목 1~20자·`, ;` 금지, 인원 3~8, 라운드 1~10, 제한시간 10~60초, 모드 NORMAL/FOOL/SPY, 방 비밀번호 빈칸 또는 숫자 4자리)는 ClientHandler가 하고 실패하면 `/ERROR`. 만든 사람을 먼저 방에 넣은 뒤 방 목록에 올림
-- **보내는 순서:** `/ROOM_JOIN_OK`(본인) → `/ROOM_INFO`·`/PLAYERS`(방 전체) → `/SYSTEM` 입장 알림
-- **게임 시작은 방장의 `/GAME_START`로만.** 정원이 다 차도 자동으로 시작하지 않는다 (2주차 회의)
-- `/ROOM_LEAVE`와 연결 끊김은 같은 `leaveCurrentRoom()`으로 정리, `/ROOM_LEAVE`일 때만 본인에게 `/ROOM_LEFT`
+- **방 상태:** `startGame()`은 대기 중일 때만 게임 중으로 바꾸고 true (이미 게임 중이면 false라서 시작이 두 번 되지 않음). 게임 중에는 `join()`이 "게임 중인 방입니다"로 거부. `endGame()`으로 대기 중으로 돌아오면 다시 입장 가능
+- **제시어:** `pickWord()`는 같은 게임에서 이미 나온 단어를 다시 고르지 않는다. 단어를 다 쓰면 처음부터 다시
+- **제시어 파일 위치:** ① 클래스 경로의 `server/words.txt` (IntelliJ는 src 안의 txt를 자동으로 복사) ② 실행 폴더의 `src/server/words.txt` ③ 실행 폴더의 `words.txt` ④ 모두 없으면 코드 안 기본 단어 15개. 서버 로그에 몇 개 불러왔는지 찍힌다
+- **투표 집계:** 최다 득표자. 1등이 동점이거나 아무도 투표 안 하면 `NONE`. 투표 안 한 사람은 세지 않는다
+- **정답 판정:** 띄어쓰기·영어 대소문자 무시 (`김치 찌개` = `김치찌개`). 시간 초과(null)·빈 답은 오답
+- **점수:** 시민 승리 → 시민 각 +1, 라이어 승리 → 라이어 +2. 라이어가 나가서 없으면 남은 사람 모두 시민
+- **로비 자동 갱신:** 방 생성·입장·퇴장·게임 시작/종료·방 삭제 때 로비에 있는 사람(로그인했고 방에 없는 사람)에게 `/ROOM_LIST`. 전송은 전용 스레드 하나가 하고(방을 잠근 채 다른 방 목록을 읽다 멈추는 일 방지), 짧은 시간에 여러 번 바뀌면 한 번으로 합친다
+- 역할 전송(`/ROLE`)은 Game(조현규)이 카드를 고른 본인에게만 보낸다. GameFlowTest 3-7/4-7에서 라이어가 결과 전까지 어떤 메시지로도 제시어를 받지 않는 것을 확인
 
-통합 테스트: 다른 서버를 끈 상태에서 `java -cp out test.RoomTest` (accounts.txt에 테스트 계정 rt1~rt8이 추가됨)
+테스트 실행 (다른 서버를 끈 상태에서): `java -cp out test.GameRulesTest`, `java -cp out test.GameFlowTest`
