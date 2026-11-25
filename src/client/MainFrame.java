@@ -59,7 +59,9 @@ public class MainFrame extends JFrame {
     // 생성자
     public MainFrame() {
         setTitle("Who's Liar");
-        setSize(800, 600);
+        // 게임 중 점수판·중앙 화면·고정 기록창이 모두 보이도록 확보
+        setSize(1200, 750);
+        setMinimumSize(new java.awt.Dimension(1000, 650));
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
@@ -81,6 +83,8 @@ public class MainFrame extends JFrame {
         outcomePanel = new RoundOutcomePanel();
         finalRankingPanel = new FinalRankingPanel();
         finalRankingPanel.setReturnAction(this::returnToWaitingRoom);
+        finalRankingPanel.setAutoReturnAction(this::autoReturnToWaitingRoom);
+        finalRankingPanel.setLeaveAction(this::leaveRoom);
 
         // 라이어 정답 전송 연결
         outcomePanel.setGuessAction(this::sendGuess);
@@ -252,6 +256,7 @@ public class MainFrame extends JFrame {
                 break;
 
             case Protocol.ROOM_JOIN_OK:
+                finalRankingPanel.stopAutoReturn();
                 waitingRoomPanel.resetRoom();
                 waitingRoomPanel.setRoomId(detail);
 
@@ -315,9 +320,9 @@ public class MainFrame extends JFrame {
                     if ("GAME".equals(currentScreen)
                             && freeChatStage) {
 
-                        freeChatPanel.addChat(
-                            chat[1],
-                            chat[2]
+                        freeChatPanel.addChat(chat[1], chat[2]);
+                        gamePanel.appendRoundLog(
+                            "[채팅] " + chat[1] + ": " + chat[2]
                         );
 
                     } else if ("WAITING".equals(currentScreen)) {
@@ -350,15 +355,25 @@ public class MainFrame extends JFrame {
                 break;
 
             case Protocol.SYSTEM:
+                // 대기실뿐 아니라 게임 중에도 시스템 공지를 볼 수 있도록 한다.
                 waitingRoomPanel.addSystemMessage(detail);
-
+                if ("GAME".equals(currentScreen)) {
+                    gamePanel.appendRoundLog("[안내] " + detail);
+                    if (detail.contains("중단") || detail.contains("종료")) {
+                        JOptionPane.showMessageDialog(this, detail, "게임 안내",
+                            JOptionPane.INFORMATION_MESSAGE);
+                    }
+                }
                 if (detail.startsWith("게임을 시작합니다!")) {
                     waitingRoomPanel.finishCountdown();
                 }
                 break;
 
             case Protocol.ROOM_LEFT:
+                finalRankingPanel.stopAutoReturn();
+                resetGameForRoom();
                 waitingRoomPanel.resetRoom();
+                currentPlayers = "";
                 showLobby();
                 requestRoomList();
                 break;
@@ -461,10 +476,9 @@ public class MainFrame extends JFrame {
                 String[] parts = Protocol.split(message, 3);
 
                 if (parts.length == 3) {
-                    cardSelectionPanel.showMyRole(
-                        parts[1],
-                        parts[2]
-                    );
+                    cardSelectionPanel.showMyRole(parts[1], parts[2]);
+                    // 자동 배정으로 카드 화면이 넘어가도 계속 역할 확인 가능
+                    gamePanel.setMyRole(parts[1], parts[2]);
                 }
                 break;
             }
@@ -511,9 +525,9 @@ public class MainFrame extends JFrame {
                 String[] parts = Protocol.split(message, 3);
 
                 if (parts.length == 3) {
-                    speechPanel.addSpeech(
-                        parts[1],
-                        parts[2]
+                    speechPanel.addSpeech(parts[1], parts[2]);
+                    gamePanel.appendRoundLog(
+                        "[발언] " + parts[1] + ": " + parts[2]
                     );
                 }
                 break;
@@ -733,6 +747,9 @@ public class MainFrame extends JFrame {
 
             // 서버 오류
             case Protocol.ERROR:
+                if ("GAME".equals(currentScreen)) {
+                    gamePanel.appendRoundLog("[오류] " + detail);
+                }
                 if (pendingAction.isEmpty()) {
                     // 로그인 이후에는 연결 유지
                     JOptionPane.showMessageDialog(
@@ -758,6 +775,9 @@ public class MainFrame extends JFrame {
 
     // 서버 연결 종료
     private void handleDisconnect(String reason) {
+        finalRankingPanel.stopAutoReturn();
+        resetGameForRoom();
+        waitingRoomPanel.resetRoom();
         loginPanel.setBusy(false);
         registerPanel.setBusy(false);
 
@@ -808,33 +828,41 @@ public class MainFrame extends JFrame {
     }
     
 
-    // 최종 순위 확인 후 기존 방의 대기실로 복귀
+    // 최종 순위 화면의 수동 복귀 또는 15초 자동 복귀
     private void returnToWaitingRoom() {
+        if (!"GAME".equals(currentScreen)) {
+            return;
+        }
 
-    	if (!"GAME".equals(currentScreen)) {
-    		return;
-    	}
+        // 서버가 /BACK_TO_ROOM을 처리해야 전원 복귀 판정에 반영된다.
+        // 이 ZIP의 서버는 아직 해당 명령이 없으므로 서버 팀 코드 반영 후 테스트.
+        sendRoomCommand(Protocol.BACK_TO_ROOM);
+        autoReturnToWaitingRoom();
+    }
 
-    	// 게임 관련 상태 초기화
-    	freeChatStage = false;
+    // 서버는 GAME_OVER로부터 15초가 지나면 자동 복귀 처리한다.
+    // 타임아웃에는 /BACK_TO_ROOM을 중복으로 보내지 않는다.
+    private void autoReturnToWaitingRoom() {
+        if (!"GAME".equals(currentScreen)) {
+            return;
+        }
+        resetGameForRoom();
+        // 방 번호·방장·참가자·대기실 채팅은 유지한다.
+        waitingRoomPanel.clearCountdown();
+        showWaitingRoom();
+    }
 
-    	freeChatPanel.reset();
-    	votePanel.reset();
-    	speechPanel.reset();
-    	outcomePanel.reset();
-    	finalRankingPanel.reset();
-
-    	lastVoteCounts = "";
-    	speechStageShown = false;
-
-    	// 게임 점수판과 타이머 초기화
-    	gamePanel.resetGame();
-
-    	// 기존 방 정보는 유지
-    	waitingRoomPanel.clearCountdown();
-
-    	// 대기실로 화면 전환
-    	showWaitingRoom();
+    // 게임 종료·퇴장·연결 종료 시 공통 초기화
+    private void resetGameForRoom() {
+        freeChatStage = false;
+        freeChatPanel.reset();
+        votePanel.reset();
+        speechPanel.reset();
+        outcomePanel.reset();
+        finalRankingPanel.reset();
+        lastVoteCounts = "";
+        speechStageShown = false;
+        gamePanel.resetGame();
     }
 
 

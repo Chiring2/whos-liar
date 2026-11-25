@@ -36,6 +36,10 @@ public class Room {
     // 마지막 사람이 나가서 삭제될 방이면 true. 삭제되는 사이에 누가 들어오는 것을 막는다
     private boolean closed = false;
 
+    // 방 목록에 보이는 값(인원, 상태)이 바뀌면 부르는 함수 (3주차, 로비 자동 갱신)
+    // Server.createRoom()이 넣어 준다. 실제 전송은 서버가 별도 스레드에서 하므로 잠금 안에서 불러도 안전하다
+    private volatile Runnable onListChange;
+
     public Room(int id, String title, int maxPlayers, int rounds, int turnLimit, String mode, String password) {
         this.id = id;
         this.title = title;
@@ -74,6 +78,7 @@ public class Room {
         if (host == null) {
             host = p;
         }
+        notifyListChange();   // 인원이 바뀌었으니 로비 목록 갱신
         return null;
     }
 
@@ -93,7 +98,43 @@ public class Room {
         if (host == p) {
             host = players.get(0);   // 입장 순서상 가장 오래 있던 사람
         }
+        notifyListChange();   // 0명이 된 경우는 Server.removeRoom()이 알리므로 여기서는 남은 사람이 있을 때만
         return false;
+    }
+
+    // ===================== 게임 상태 (3주차) =====================
+
+    /*
+     * 게임 시작: 대기 중 → 게임 중. 이때부터 join()은 "게임 중인 방입니다"로 거부된다.
+     * @return 바꿨으면 true. 이미 게임 중이거나 삭제된 방이면 false (시작이 두 번 되는 것을 막음)
+     */
+    public synchronized boolean startGame() {
+        if (closed || state != RoomState.WAIT) {
+            return false;
+        }
+        state = RoomState.PLAY;
+        notifyListChange();   // 로비에 "게임 중"으로 보이게
+        return true;
+    }
+
+    // 게임 종료: 게임 중 → 대기 중. 다시 입장할 수 있고, 방장이 새 게임을 시작할 수 있다
+    public synchronized void endGame() {
+        if (state == RoomState.PLAY) {
+            state = RoomState.WAIT;
+            notifyListChange();
+        }
+    }
+
+    // 로비 갱신 함수 등록 (Server.createRoom()에서 한 번)
+    public void setOnListChange(Runnable r) {
+        onListChange = r;
+    }
+
+    private void notifyListChange() {
+        Runnable r = onListChange;
+        if (r != null) {
+            r.run();
+        }
     }
 
     // ===================== 전송 =====================
@@ -150,6 +191,23 @@ public class Room {
 
     public int getMaxPlayers() {
         return maxPlayers;
+    }
+
+    public int getRounds() {
+        return rounds;
+    }
+
+    public int getTurnLimit() {
+        return turnLimit;
+    }
+
+    public String getMode() {
+        return mode;
+    }
+
+    // 참가자 목록의 복사본 (입장 순서). 복사본이라 받은 쪽이 바꿔도 방에는 영향이 없다
+    public synchronized List<Player> getPlayers() {
+        return new ArrayList<>(players);
     }
 
     public synchronized Player getHost() {

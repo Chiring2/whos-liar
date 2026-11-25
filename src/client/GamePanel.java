@@ -14,13 +14,22 @@ public class GamePanel extends JPanel {
 
     // 상단 게임 정보
     private final JLabel roundLabel =
-        new JLabel("라운드: - / -");
+        new JLabel("라운드: - / -", SwingConstants.CENTER);
 
     private final JLabel phaseLabel =
-        new JLabel("현재 단계: 준비 중");
+        new JLabel("현재 단계: 준비 중", SwingConstants.CENTER);
 
+    // 본인의 역할 및 제시어
+    private final JLabel myRoleLabel =
+        new JLabel("역할 및 제시어를 기다리는 중...",
+                   SwingConstants.CENTER);
+
+    // 공용 타이머
     private final JLabel timerLabel =
         new JLabel("남은 시간: -", SwingConstants.RIGHT);
+
+    // 라운드 기록
+    private final JTextArea roundLogArea = new JTextArea();
 
     // 점수판
     private final DefaultTableModel scoreModel =
@@ -33,7 +42,7 @@ public class GamePanel extends JPanel {
             }
         };
 
-    // 게임 단계별 화면
+    // 게임 단계별 중앙 화면
     private final JPanel stagePanel =
         new JPanel(new BorderLayout());
 
@@ -41,20 +50,23 @@ public class GamePanel extends JPanel {
     private Timer phaseTimer;
     private int remainingSeconds;
 
+    // 생성자
     public GamePanel() {
 
-        setLayout(new BorderLayout(12, 12));
-        setBorder(new EmptyBorder(18, 18, 18, 18));
+        setLayout(new BorderLayout(8, 8));
+        setBorder(new EmptyBorder(12, 12, 12, 12));
 
-        // 게임 제목
+        // ==============================
+        // 상단 게임 정보
+        // ==============================
+
         JLabel titleLabel =
             new JLabel("WHO'S LIAR? - 게임");
 
         titleLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 25)
+            new Font("SansSerif", Font.BOLD, 22)
         );
 
-        // 라운드 정보
         roundLabel.setFont(
             new Font("SansSerif", Font.BOLD, 16)
         );
@@ -63,32 +75,45 @@ public class GamePanel extends JPanel {
             new Font("SansSerif", Font.PLAIN, 15)
         );
 
-        // 타이머
+        myRoleLabel.setFont(
+            new Font("SansSerif", Font.BOLD, 16)
+        );
+
         timerLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 18)
+            new Font("SansSerif", Font.BOLD, 17)
         );
 
         timerLabel.setPreferredSize(
-            new Dimension(180, 40)
+            new Dimension(150, 35)
         );
 
+        // 제목과 타이머
+        JPanel titleRow =
+            new JPanel(new BorderLayout(10, 0));
+
+        titleRow.add(titleLabel, BorderLayout.WEST);
+        titleRow.add(timerLabel, BorderLayout.EAST);
+
+        // 라운드, 단계, 역할 정보
         JPanel roundInfo =
-            new JPanel(new GridLayout(2, 1, 0, 4));
+            new JPanel(new GridLayout(3, 1, 0, 4));
 
         roundInfo.add(roundLabel);
         roundInfo.add(phaseLabel);
+        roundInfo.add(myRoleLabel);
 
-        // 상단 영역
         JPanel header =
-            new JPanel(new BorderLayout(20, 0));
+            new JPanel(new BorderLayout(0, 8));
 
-        header.add(titleLabel, BorderLayout.WEST);
+        header.add(titleRow, BorderLayout.NORTH);
         header.add(roundInfo, BorderLayout.CENTER);
-        header.add(timerLabel, BorderLayout.EAST);
 
         add(header, BorderLayout.NORTH);
 
-        // 점수판 테이블
+        // ==============================
+        // 왼쪽 점수판
+        // ==============================
+
         JTable scoreTable = new JTable(scoreModel);
 
         scoreTable.setRowHeight(32);
@@ -100,8 +125,9 @@ public class GamePanel extends JPanel {
         JPanel scorePanel =
             new JPanel(new BorderLayout(5, 5));
 
+        // 기존 230px에서 175px로 축소
         scorePanel.setPreferredSize(
-            new Dimension(230, 0)
+            new Dimension(175, 0)
         );
 
         scorePanel.add(
@@ -116,9 +142,13 @@ public class GamePanel extends JPanel {
 
         add(scorePanel, BorderLayout.WEST);
 
+        // ==============================
         // 중앙 게임 화면
+        // ==============================
+
+        // 기존 20px에서 8px로 축소
         stagePanel.setBorder(
-            new EmptyBorder(20, 20, 20, 20)
+            new EmptyBorder(8, 8, 8, 8)
         );
 
         showStageText(
@@ -126,9 +156,89 @@ public class GamePanel extends JPanel {
         );
 
         add(stagePanel, BorderLayout.CENTER);
+
+        // ==============================
+        // 오른쪽 라운드 기록
+        // ==============================
+
+        roundLogArea.setEditable(false);
+        roundLogArea.setLineWrap(true);
+        roundLogArea.setWrapStyleWord(true);
+
+        roundLogArea.setFont(
+            new Font("SansSerif", Font.PLAIN, 14)
+        );
+
+        JPanel logPanel =
+            new JPanel(new BorderLayout(5, 5));
+
+        // 기존 275px에서 210px로 축소
+        logPanel.setPreferredSize(
+            new Dimension(210, 0)
+        );
+
+        logPanel.add(
+            new JLabel("라운드 기록"),
+            BorderLayout.NORTH
+        );
+
+        logPanel.add(
+            new JScrollPane(roundLogArea),
+            BorderLayout.CENTER
+        );
+
+        add(logPanel, BorderLayout.EAST);
     }
 
-    // 서버의 /ROUND 메시지 처리에 사용할 메서드
+    // ==============================
+    // 역할 및 제시어 표시
+    // ==============================
+
+    public void setMyRole(String role, String wordOrCategory) {
+
+        if ("LIAR".equals(role)) {
+
+            myRoleLabel.setText(
+                "라이어 · 카테고리: " + wordOrCategory
+            );
+
+        } else if ("CITIZEN".equals(role)) {
+
+            myRoleLabel.setText(
+                "제시어: " + wordOrCategory
+            );
+
+        } else {
+
+            myRoleLabel.setText(
+                "역할 정보를 확인할 수 없습니다."
+            );
+        }
+    }
+
+    // ==============================
+    // 라운드 기록
+    // ==============================
+
+    // 새 라운드 시작 시 기록 초기화
+    public void clearRoundLog() {
+        roundLogArea.setText("");
+    }
+
+    // 발언, 채팅, 시스템 메시지 추가
+    public void appendRoundLog(String text) {
+
+        roundLogArea.append(text + "\n");
+
+        roundLogArea.setCaretPosition(
+            roundLogArea.getDocument().getLength()
+        );
+    }
+
+    // ==============================
+    // 라운드 정보 및 점수판
+    // ==============================
+
     public void setRound(
             int current,
             int total,
@@ -145,7 +255,6 @@ public class GamePanel extends JPanel {
         );
     }
 
-    // 참가자별 누적 점수 표시
     public void updateScores(String scores) {
 
         scoreModel.setRowCount(0);
@@ -154,7 +263,6 @@ public class GamePanel extends JPanel {
             return;
         }
 
-        // 닉네임:점수,닉네임:점수 형식
         for (String entry : scores.split(",")) {
 
             int separator = entry.lastIndexOf(':');
@@ -189,7 +297,10 @@ public class GamePanel extends JPanel {
         }
     }
 
-    // 단계별 타이머 시작
+    // ==============================
+    // 게임 단계 타이머
+    // ==============================
+
     public void startPhase(
             String phaseName,
             int seconds) {
@@ -204,7 +315,6 @@ public class GamePanel extends JPanel {
 
         updateTimerLabel();
 
-        // 1초마다 화면의 시간 감소
         if (remainingSeconds > 0) {
 
             phaseTimer = new Timer(1000, e -> {
@@ -223,7 +333,6 @@ public class GamePanel extends JPanel {
         }
     }
 
-    // 타이머 화면 갱신
     private void updateTimerLabel() {
 
         timerLabel.setText(
@@ -231,7 +340,6 @@ public class GamePanel extends JPanel {
         );
     }
 
-    // 기존 타이머 종료
     public void stopPhaseTimer() {
 
         if (phaseTimer != null) {
@@ -241,7 +349,10 @@ public class GamePanel extends JPanel {
         }
     }
 
-    // 이후 카드 선택·투표 화면을 표시할 영역
+    // ==============================
+    // 게임 화면 전환
+    // ==============================
+
     public void showStageContent(JPanel content) {
 
         stagePanel.removeAll();
@@ -255,7 +366,6 @@ public class GamePanel extends JPanel {
         stagePanel.repaint();
     }
 
-    // 중앙 안내 문구 표시
     public void showStageText(String message) {
 
         stagePanel.removeAll();
@@ -266,7 +376,7 @@ public class GamePanel extends JPanel {
         );
 
         label.setFont(
-            new Font("SansSerif", Font.PLAIN, 18)
+            new Font("SansSerif", Font.PLAIN, 17)
         );
 
         stagePanel.add(label, BorderLayout.CENTER);
@@ -275,7 +385,10 @@ public class GamePanel extends JPanel {
         stagePanel.repaint();
     }
 
-    // 게임 종료 후 화면 초기화
+    // ==============================
+    // 게임 초기화
+    // ==============================
+
     public void resetGame() {
 
         stopPhaseTimer();
@@ -284,14 +397,22 @@ public class GamePanel extends JPanel {
         phaseLabel.setText("현재 단계: 준비 중");
         timerLabel.setText("남은 시간: -");
 
+        myRoleLabel.setText(
+            "역할 및 제시어를 기다리는 중..."
+        );
+
         scoreModel.setRowCount(0);
+        clearRoundLog();
 
         showStageText(
             "서버에서 라운드 시작을 기다리고 있습니다."
         );
     }
 
-    // 서버 없이 게임 화면만 확인하는 미리보기
+    // ==============================
+    // 게임 화면 미리보기
+    // ==============================
+
     public static void main(String[] args) {
 
         SwingUtilities.invokeLater(() -> {
@@ -302,40 +423,40 @@ public class GamePanel extends JPanel {
 
             GamePanel panel = new GamePanel();
 
-            // 테스트용 라운드 및 점수
             panel.setRound(
                 1,
                 3,
                 "테스트A:0,테스트B:1,테스트C:2"
             );
 
-            // 테스트용 카드 선택 타이머
             panel.startPhase("카드 선택", 5);
 
+            // 카드 선택 화면
+            CardSelectionPanel cards =
+                new CardSelectionPanel();
 
-         // 게임 화면 안에서 카드 선택 미리보기
-         CardSelectionPanel cards = new CardSelectionPanel();
+            cards.startSelection(3, number -> {
 
-         cards.startSelection(3, number -> {
+                cards.markTaken(number, "테스트A");
 
-             cards.markTaken(number, "테스트A");
+                cards.showMyRole(
+                    "CITIZEN",
+                    "사과"
+                );
 
-             cards.showMyRole(
-                 "CITIZEN",
-                 "사과"
-             );
-         });
+                panel.setMyRole(
+                    "CITIZEN",
+                    "사과"
+                );
+            });
 
-         // 2번 카드는 다른 참가자가 선택
-         cards.markTaken(2, "테스트B");
+            // 다른 참가자가 선택한 카드
+            cards.markTaken(2, "테스트B");
 
-         // 게임 화면 중앙에 카드 선택 UI 표시
-         panel.showStageContent(cards);
-
+            panel.showStageContent(cards);
 
             frame.setContentPane(panel);
-
-            frame.setSize(1000, 650);
+            frame.setSize(1100, 700);
             frame.setLocationRelativeTo(null);
 
             frame.setDefaultCloseOperation(

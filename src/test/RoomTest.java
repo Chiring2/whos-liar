@@ -119,6 +119,7 @@ public class RoomTest {
         System.out.println("\n[6] 마지막 사람이 나가면 방 삭제");
         b.send("/ROOM_LEAVE");
         b.expect(Protocol.ROOM_LEFT);
+        c.drain();   // 3주차부터 로비에는 방이 바뀔 때마다 목록이 저절로 오므로, 쌓인 예전 목록을 비우고 확인
         c.send("/ROOM_LIST");
         String list = c.expect(Protocol.ROOM_LIST);
         check("6-1. 방 목록에서 사라짐", list != null && !list.contains("같이 해요"));

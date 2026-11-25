@@ -47,6 +47,10 @@ public class WaitingRoomPanel extends JPanel {
     private final JButton startButton =
         new JButton("게임 시작");
 
+    // 시작 버튼은 방장이고 카운트다운 중이 아닐 때만 누를 수 있다.
+    private boolean isHost = false;
+    private boolean countdownLocked = false;
+
     // 서버 통신과 연결할 동작
     private Consumer<String> onChat;
     private Runnable onLeave;
@@ -280,8 +284,12 @@ public class WaitingRoomPanel extends JPanel {
 
     // 방장 여부에 따른 게임 시작 버튼 활성화
     public void setHost(boolean host) {
+        isHost = host;
+        updateStartButton();
+    }
 
-        startButton.setEnabled(host);
+    private void updateStartButton() {
+        startButton.setEnabled(isHost && !countdownLocked);
     }
 
     // ==============================
@@ -290,31 +298,28 @@ public class WaitingRoomPanel extends JPanel {
 
     // /COUNTDOWN 메시지 처리
     public void updateCountdown(int seconds) {
+        // 서버에서 0을 보내면 취소 → 방장 버튼을 다시 활성화한다.
+        countdownLocked = seconds > 0;
+        updateStartButton();
 
-        // 0초는 카운트다운 취소
         if (seconds == 0) {
-
-            countdownLabel.setText(
-                "게임 시작이 취소되었습니다."
-            );
-
+            countdownLabel.setText("게임 시작이 취소되었습니다.");
         } else if (seconds > 0) {
-
-            countdownLabel.setText(
-                "게임 시작까지 " + seconds + "초"
-            );
+            countdownLabel.setText("게임 시작까지 " + seconds + "초");
         }
     }
 
-    // 카운트다운 완료 표시
+    // 카운트다운 완료 후 게임이 끝날 때까지 시작 버튼은 잠금 상태
     public void finishCountdown() {
-
+        countdownLocked = true;
+        updateStartButton();
         countdownLabel.setText("카운트다운 완료");
     }
 
-    // 게임 종료 후 카운트다운 초기화
+    // 대기실 복귀 시에만 잠금 해제
     public void clearCountdown() {
-
+        countdownLocked = false;
+        updateStartButton();
         countdownLabel.setText(" ");
     }
 
@@ -362,7 +367,7 @@ public class WaitingRoomPanel extends JPanel {
         hostLabel.setText("방장: -");
 
         // 카운트다운 초기화
-        countdownLabel.setText(" ");
+        clearCountdown();
 
         // 참가자 및 채팅 초기화
         playerModel.clear();

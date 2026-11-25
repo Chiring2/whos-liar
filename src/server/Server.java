@@ -11,6 +11,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import common.Protocol;
@@ -50,6 +53,14 @@ public class Server {
 
     // 계정 관리, 서버 전체에서 하나만 만들어 모든 ClientHandler가 같이 쓴다
     private final AccountManager accountManager = new AccountManager("accounts.txt");
+
+    // 로비 방 목록 갱신 전용 스레드 (3주차, 최예린). 데몬이라 서버가 꺼질 때 같이 끝난다
+    private final ExecutorService lobbyNotifier = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "lobby-notifier");
+        t.setDaemon(true);
+        return t;
+    });
+    private final AtomicBoolean lobbyUpdatePending = new AtomicBoolean(false);
 
     public static void main(String[] args) {
         new Server().start();
@@ -209,9 +220,35 @@ public class Server {
                            String mode, String password, Player creator) {
         Room room = new Room(issueRoomId(), title, maxPlayers, rounds, turnLimit, mode, password);
         room.join(creator, password);   // 새 방이라 실패할 일이 없음 (0명, 대기 중, 비밀번호 같음)
+        room.setOnListChange(this::roomListChanged);   // 이후 인원·상태가 바뀌면 로비 갱신 (3주차)
         rooms.put(room.getId(), room);
+        roomListChanged();   // 로비에 새 방 보이게
         log(room.getId() + "번 방 생성: " + title + " (방장 " + creator.getNickname() + ")");
         return room;
+    }
+
+    /*
+     * 로비 방 목록 자동 갱신 (3주차, 최예린)
+     * 방이 생기거나, 인원이 바뀌거나, 게임이 시작·종료되거나, 방이 사라지면 Room/Server가 이 함수를 부른다.
+     * 로비에 있는 사람(로그인했고 방에 안 들어간 사람)에게 새 /ROOM_LIST를 보낸다.
+     *
+     * 실제 전송은 전용 스레드 하나가 맡는다.
+     *  - 부르는 쪽이 방을 잠근 채로 불러도, 목록을 만들 때 다른 방들을 잠그므로 그 자리에서 하면
+     *    두 방이 서로를 기다리며 멈출 수 있다 (교착 상태). 다른 스레드로 넘기면 이 문제가 없다.
+     *  - 짧은 시간에 여러 번 불려도 아직 안 보낸 갱신이 있으면 하나로 합쳐서 한 번만 보낸다.
+     */
+    public void roomListChanged() {
+        if (lobbyUpdatePending.compareAndSet(false, true)) {
+            lobbyNotifier.execute(() -> {
+                lobbyUpdatePending.set(false);   // 보내기 직전에 내려서, 보내는 중에 생긴 변화는 다음 번에 다시 보냄
+                String msg = Protocol.make(Protocol.ROOM_LIST, getRoomListString());
+                for (ClientHandler h : online.values()) {
+                    if (h.getCurrentRoom() == null) {
+                        h.send(msg);
+                    }
+                }
+            });
+        }
     }
 
     // 방 번호로 방을 찾는다. 없으면 null
@@ -221,7 +258,9 @@ public class Server {
 
     // 방 목록에서 뺀다. 마지막 사람이 나갔을 때 ClientHandler.leaveCurrentRoom()이 부른다
     public void removeRoom(int id) {
-        rooms.remove(id);
+        if (rooms.remove(id) != null) {
+            roomListChanged();   // 로비에서 방이 사라지게
+        }
     }
 
     // ===================== 로그 =====================
