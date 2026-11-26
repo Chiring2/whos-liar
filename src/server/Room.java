@@ -1,7 +1,9 @@
 package server;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /*
  * 방 하나. 참가자, 방장, 설정값, 상태를 가진다. (2주차, 최예린)
@@ -39,6 +41,13 @@ public class Room {
     // 방 목록에 보이는 값(인원, 상태)이 바뀌면 부르는 함수 (3주차, 로비 자동 갱신)
     // Server.createRoom()이 넣어 준다. 실제 전송은 서버가 별도 스레드에서 하므로 잠금 안에서 불러도 안전하다
     private volatile Runnable onListChange;
+
+    // 게임이 끝난 뒤 최종 순위 화면에서 대기실로 돌아오기를 기다리는 시간
+    public static final long RESULT_WAIT_MILLIS = 15_000;
+
+    // 아직 최종 순위 화면에 있는 사람. 비어야 새 게임을 시작할 수 있다
+    private final Set<Player> viewingResult = new HashSet<>();
+    private long resultDeadline;
 
     public Room(int id, String title, int maxPlayers, int rounds, int turnLimit, String mode, String password) {
         this.id = id;
@@ -88,6 +97,7 @@ public class Room {
      */
     public synchronized boolean leave(Player p) {
         players.remove(p);
+        viewingResult.remove(p);   // 결과 화면에서 바로 나간 사람 때문에 시작이 막히지 않게
 
         if (players.isEmpty()) {
             host = null;
@@ -117,12 +127,46 @@ public class Room {
         return true;
     }
 
-    // 게임 종료: 게임 중 → 대기 중. 다시 입장할 수 있고, 방장이 새 게임을 시작할 수 있다
+    // 게임 종료: 게임 중 → 대기 중. 다시 입장할 수 있지만, 최종 순위를 보는 사람이 남아 있으면 새 게임은 막는다
     public synchronized void endGame() {
+        endGame(RESULT_WAIT_MILLIS);
+    }
+
+    /** 결과 화면 대기 시간을 바꿔서 게임을 끝낸다. 테스트에서 15초를 기다리지 않으려고 따로 둠 */
+    public synchronized void endGame(long waitMillis) {
         if (state == RoomState.PLAY) {
             state = RoomState.WAIT;
+            // 게임이 끝나는 순간 모두 최종 순위 화면에 있으므로 전원을 넣고, 돌아올 때마다 뺀다
+            viewingResult.clear();
+            viewingResult.addAll(players);
+            resultDeadline = System.currentTimeMillis() + waitMillis;
             notifyListChange();
         }
+    }
+
+    // ===================== 결과 화면 복귀 (3주차 테스트 후 추가) =====================
+
+    /** /BACK_TO_ROOM: 최종 순위 화면에서 대기실로 돌아왔다 */
+    public synchronized void backToRoom(Player p) {
+        viewingResult.remove(p);
+    }
+
+    /**
+     * 모두 대기실로 돌아왔는지. 방장이 게임을 시작하기 전에 확인한다.
+     * 한 사람이 자리를 비워 방이 영영 시작 못 하는 일이 없도록, 정해진 시간이 지나면 남은 사람도 돌아온 것으로 본다.
+     * (클라이언트도 같은 시간이 지나면 저절로 대기실로 이동한다)
+     */
+    public synchronized boolean isEveryoneBack() {
+        if (!viewingResult.isEmpty() && System.currentTimeMillis() >= resultDeadline) {
+            viewingResult.clear();
+        }
+        return viewingResult.isEmpty();
+    }
+
+    /** 아직 최종 순위 화면에 있는 사람 수 (시작 거부 안내에 쓸 수 있음) */
+    public synchronized int countViewingResult() {
+        isEveryoneBack();   // 시간이 지났으면 먼저 비운 뒤 센다
+        return viewingResult.size();
     }
 
     // 로비 갱신 함수 등록 (Server.createRoom()에서 한 번)

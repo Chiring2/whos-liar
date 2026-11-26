@@ -5,76 +5,133 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridLayout;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.util.function.Consumer;
 
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 
 public class CardSelectionPanel extends JPanel {
 
-    private final JPanel cardsPanel =
-        new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 20));
+    // 카드 크기 및 간격
+    private static final int CARD_WIDTH = 100;
+    private static final int CARD_HEIGHT = 125;
+    private static final int CARD_GAP = 10;
 
+    // 창 크기에 따라 카드 배치를 자동 조정
+    private final JPanel cardsPanel =
+        new JPanel(new GridLayout(0, 1, CARD_GAP, CARD_GAP));
+
+    private final JPanel cardsWrapper =
+        new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 8));
+
+    // 카드가 많거나 창이 좁을 때 세로 스크롤
+    private final JScrollPane cardsScrollPane = new JScrollPane(
+        cardsWrapper,
+        JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+        JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
+    );
+
+    // 안내 문구
     private final JLabel statusLabel =
         new JLabel("카드를 선택하세요.", SwingConstants.CENTER);
 
+    // 내 역할 및 제시어
     private final JLabel roleLabel =
         new JLabel(" ", SwingConstants.CENTER);
 
     private final JLabel hintLabel =
         new JLabel(" ", SwingConstants.CENTER);
 
+    // 카드 선택 상태
     private JButton[] cardButtons = new JButton[0];
     private boolean[] taken = new boolean[0];
+
+    private int currentColumns = 1;
 
     private boolean requestPending = false;
     private boolean roleReceived = false;
 
+    // 서버에 카드 선택을 요청할 동작
     private Consumer<Integer> onPick;
+
+    // ==============================
+    // 생성자
+    // ==============================
 
     public CardSelectionPanel() {
 
-        setLayout(new BorderLayout(10, 16));
-        setBorder(new EmptyBorder(20, 20, 20, 20));
+        setLayout(new BorderLayout(8, 8));
+        setBorder(new EmptyBorder(8, 8, 8, 8));
 
-        // 제목
-        JLabel title = new JLabel(
-            "카드 선택", SwingConstants.CENTER
+        // 상단 제목
+        JLabel titleLabel = new JLabel(
+            "카드 선택",
+            SwingConstants.CENTER
         );
 
-        title.setFont(
-            new Font("SansSerif", Font.BOLD, 24)
+        titleLabel.setFont(
+            new Font("SansSerif", Font.BOLD, 21)
         );
 
-        JPanel top = new JPanel(
-            new BorderLayout(0, 10)
+        statusLabel.setFont(
+            new Font("SansSerif", Font.PLAIN, 13)
         );
 
-        top.add(title, BorderLayout.NORTH);
-        top.add(statusLabel, BorderLayout.CENTER);
+        JPanel topPanel =
+            new JPanel(new BorderLayout(0, 6));
 
-        add(top, BorderLayout.NORTH);
+        topPanel.add(titleLabel, BorderLayout.NORTH);
+        topPanel.add(statusLabel, BorderLayout.CENTER);
 
-        // 카드 표시 영역
-        add(cardsPanel, BorderLayout.CENTER);
+        add(topPanel, BorderLayout.NORTH);
 
-        // 내 역할과 제시어 표시
+        // ==============================
+        // 중앙 카드 선택 영역
+        // ==============================
+
+        cardsWrapper.add(cardsPanel);
+
+        cardsScrollPane.setBorder(null);
+
+        cardsScrollPane.getVerticalScrollBar()
+            .setUnitIncrement(16);
+
+        add(cardsScrollPane, BorderLayout.CENTER);
+
+        // 창 크기 변경 시 카드 열 개수 자동 조정
+        cardsScrollPane.getViewport().addComponentListener(
+            new ComponentAdapter() {
+
+                @Override
+                public void componentResized(ComponentEvent e) {
+                    updateCardColumns();
+                }
+            }
+        );
+
+        // ==============================
+        // 하단 역할 및 제시어
+        // ==============================
+
         roleLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 22)
+            new Font("SansSerif", Font.BOLD, 17)
         );
 
         hintLabel.setFont(
-            new Font("SansSerif", Font.PLAIN, 17)
+            new Font("SansSerif", Font.PLAIN, 14)
         );
 
-        JPanel rolePanel = new JPanel(
-            new BorderLayout(0, 8)
-        );
+        JPanel rolePanel =
+            new JPanel(new BorderLayout(0, 4));
 
         rolePanel.add(roleLabel, BorderLayout.NORTH);
         rolePanel.add(hintLabel, BorderLayout.SOUTH);
@@ -82,13 +139,17 @@ public class CardSelectionPanel extends JPanel {
         add(rolePanel, BorderLayout.SOUTH);
     }
 
-    // 카드 선택 단계 시작
-    // /CARD_START|카드수|제한시간 수신 시 사용
+    // ==============================
+    // 카드 선택 시작
+    // /CARD_START|카드수|제한시간
+    // ==============================
+
     public void startSelection(
             int cardCount,
             Consumer<Integer> pickAction) {
 
         if (cardCount < 1 || cardCount > 20) {
+
             throw new IllegalArgumentException(
                 "카드 수가 올바르지 않습니다."
             );
@@ -108,8 +169,9 @@ public class CardSelectionPanel extends JPanel {
         hintLabel.setText(" ");
 
         statusLabel.setText(
-            "카드를 한 장 선택하세요. "
-            + "(선택된 카드는 다시 고를 수 없습니다.)"
+            "<html><center>카드를 한 장 선택하세요.<br>"
+            + "선택된 카드는 다시 고를 수 없습니다."
+            + "</center></html>"
         );
 
         // 참가자 수만큼 카드 생성
@@ -121,13 +183,16 @@ public class CardSelectionPanel extends JPanel {
                 "카드 " + number
             );
 
+            // 기존보다 작은 카드
             button.setPreferredSize(
-                new Dimension(125, 155)
+                new Dimension(CARD_WIDTH, CARD_HEIGHT)
             );
 
             button.setFont(
-                new Font("SansSerif", Font.BOLD, 18)
+                new Font("SansSerif", Font.BOLD, 15)
             );
+
+            button.setFocusPainted(false);
 
             // 카드 선택 이벤트
             button.addActionListener(
@@ -138,11 +203,81 @@ public class CardSelectionPanel extends JPanel {
             cardsPanel.add(button);
         }
 
+        cardsPanel.revalidate();
+        cardsWrapper.revalidate();
+
         revalidate();
         repaint();
+
+        // 카드 생성 후 현재 창 크기에 맞게 배치
+        SwingUtilities.invokeLater(() -> {
+
+            updateCardColumns();
+
+            cardsScrollPane.getVerticalScrollBar()
+                .setValue(0);
+        });
     }
 
+    // ==============================
+    // 창 크기에 따른 카드 배치 조정
+    // ==============================
+
+    private void updateCardColumns() {
+
+        if (cardButtons.length == 0) {
+            return;
+        }
+
+        int viewportWidth =
+            cardsScrollPane.getViewport().getWidth();
+
+        if (viewportWidth <= 0) {
+            return;
+        }
+
+        int usableWidth = Math.max(
+            1,
+            viewportWidth - 12
+        );
+
+        // 현재 화면에 들어갈 수 있는 카드 수 계산
+        int columns = Math.max(
+            1,
+            (usableWidth + CARD_GAP)
+                / (CARD_WIDTH + CARD_GAP)
+        );
+
+        // 한 줄에는 최대 4장까지 배치
+        columns = Math.min(
+            columns,
+            Math.min(cardButtons.length, 4)
+        );
+
+        // 열 개수가 바뀔 때만 레이아웃 변경
+        if (columns != currentColumns) {
+
+            currentColumns = columns;
+
+            cardsPanel.setLayout(
+                new GridLayout(
+                    0,
+                    columns,
+                    CARD_GAP,
+                    CARD_GAP
+                )
+            );
+
+            cardsPanel.revalidate();
+            cardsWrapper.revalidate();
+            cardsWrapper.repaint();
+        }
+    }
+
+    // ==============================
     // 카드 클릭
+    // ==============================
+
     private void selectCard(int number) {
 
         // 중복 선택 방지
@@ -160,14 +295,17 @@ public class CardSelectionPanel extends JPanel {
 
         refreshButtons();
 
-        // 추후 서버에 /CARD_PICK 전송
+        // 서버에 /CARD_PICK 전송 요청
         if (onPick != null) {
             onPick.accept(number);
         }
     }
 
-    // 서버에서 카드 선택 현황 수신
+    // ==============================
+    // 선택된 카드 표시
     // /CARD_TAKEN|카드번호|닉네임
+    // ==============================
+
     public void markTaken(
             int number,
             String nickname) {
@@ -178,7 +316,7 @@ public class CardSelectionPanel extends JPanel {
 
         taken[number - 1] = true;
 
-     // 카드 번호와 선택 상태를 두 줄로 표시
+        // 카드 번호와 상태를 두 줄로 표시
         cardButtons[number - 1].setText(
             "<html><center>카드 " + number
             + "<br>선택됨</center></html>"
@@ -191,9 +329,12 @@ public class CardSelectionPanel extends JPanel {
         refreshButtons();
     }
 
-    // 본인 역할 정보 표시
-    // /ROLE|CITIZEN|사과
-    // /ROLE|LIAR|과일
+    // ==============================
+    // 본인 역할 및 제시어 표시
+    // /ROLE|CITIZEN|제시어
+    // /ROLE|LIAR|카테고리
+    // ==============================
+
     public void showMyRole(
             String role,
             String value) {
@@ -218,8 +359,10 @@ public class CardSelectionPanel extends JPanel {
             roleLabel.setText("내 역할: 라이어");
 
             hintLabel.setText(
-                "카테고리: " + value
-                + " (제시어는 공개되지 않습니다)"
+                "<html><center>카테고리: "
+                + escapeHtml(value)
+                + "<br>(제시어는 공개되지 않습니다)"
+                + "</center></html>"
             );
 
         } else {
@@ -234,7 +377,10 @@ public class CardSelectionPanel extends JPanel {
         refreshButtons();
     }
 
-    // 서버가 카드 선택을 거부한 경우
+    // ==============================
+    // 카드 선택 거부 시 재선택
+    // ==============================
+
     public void retrySelection() {
 
         if (!roleReceived) {
@@ -249,7 +395,10 @@ public class CardSelectionPanel extends JPanel {
         }
     }
 
-    // 선택 완료한 카드 비활성화
+    // ==============================
+    // 카드 버튼 활성화 상태 갱신
+    // ==============================
+
     private void refreshButtons() {
 
         for (int i = 0; i < cardButtons.length; i++) {
@@ -262,7 +411,22 @@ public class CardSelectionPanel extends JPanel {
         }
     }
 
-    // 서버 없이 실행하는 미리보기
+    // HTML 안내 문구에 표시할 문자열 처리
+    private static String escapeHtml(String text) {
+
+        if (text == null) {
+            return "";
+        }
+
+        return text.replace("&", "&amp;")
+                   .replace("<", "&lt;")
+                   .replace(">", "&gt;");
+    }
+
+    // ==============================
+    // 서버 없이 GUI 미리보기
+    // ==============================
+
     public static void main(String[] args) {
 
         SwingUtilities.invokeLater(() -> {
@@ -277,22 +441,23 @@ public class CardSelectionPanel extends JPanel {
             // 참가자 3명의 카드
             panel.startSelection(3, number -> {
 
-                // 선택한 카드를 선택 완료 처리
-                panel.markTaken(number, "테스트A");
+                panel.markTaken(
+                    number,
+                    "테스트A"
+                );
 
-                // 미리보기용 역할 정보
                 panel.showMyRole(
                     "CITIZEN",
                     "사과"
                 );
             });
 
-            // 다른 참가자가 이미 선택한 카드
+            // 2번 카드는 다른 참가자가 선택한 상태
             panel.markTaken(2, "테스트B");
 
             frame.setContentPane(panel);
 
-            frame.setSize(820, 480);
+            frame.setSize(650, 480);
             frame.setLocationRelativeTo(null);
 
             frame.setDefaultCloseOperation(

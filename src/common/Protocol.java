@@ -45,6 +45,7 @@ public class Protocol {
     public static final String PLAYERS = "/PLAYERS";               // S→방  /PLAYERS|닉1,닉2,...
     public static final String ROOM_LEAVE = "/ROOM_LEAVE";         // C→S  /ROOM_LEAVE
     public static final String ROOM_LEFT = "/ROOM_LEFT";           // S→C  /ROOM_LEFT
+    public static final String BACK_TO_ROOM = "/BACK_TO_ROOM";   // C→S  최종 순위 확인 후 대기실 복귀 (서버 구현 대기)
     public static final String CHAT = "/CHAT";                     // C→S  /CHAT|내용,  S→방  /CHAT|닉네임|내용
     public static final String SYSTEM = "/SYSTEM";                 // S→방  /SYSTEM|내용
     public static final String GAME_START = "/GAME_START";         // C→S  /GAME_START (방장, 3명 이상, WAIT)

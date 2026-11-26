@@ -37,6 +37,9 @@ public class VotePanel extends JPanel {
 
     private Consumer<String> onVote;
     private boolean voting = false;
+    private String selectedCandidate = "";
+    private int completedVotes = 0;
+    private int totalVoters = 0;
     private Timer closeTimer;
 
     public VotePanel() {
@@ -101,9 +104,8 @@ public class VotePanel extends JPanel {
             "라이어로 의심되는 사람에게 투표하세요."
         );
 
-        selectionLabel.setText(
-            "투표 현황: 0명 완료 (익명)"
-        );
+        totalVoters = playerNames == null ? 0 : playerNames.split(",").length;
+        updateVoteInfo();
 
         // 참가자별 투표 버튼 생성
         if (playerNames != null) {
@@ -130,10 +132,8 @@ public class VotePanel extends JPanel {
 
                         onVote.accept(candidate);
 
-                        selectionLabel.setText(
-                            "내 선택: " + candidate
-                            + " (재투표 가능)"
-                        );
+                        selectedCandidate = candidate;
+                        updateVoteInfo();
                     }
                 });
 
@@ -152,9 +152,20 @@ public class VotePanel extends JPanel {
             return;
         }
 
-        statusLabel.setText(
-            "투표 진행 중: "
-            + completed + " / " + total + "명 완료"
+        completedVotes = completed;
+        totalVoters = total;
+        statusLabel.setText("라이어로 의심되는 사람에게 투표하세요.");
+        updateVoteInfo();
+    }
+
+    private void updateVoteInfo() {
+        String selection = selectedCandidate.isEmpty()
+            ? "아직 투표하지 않았습니다."
+            : "내 선택: " + selectedCandidate + " (재투표 가능)";
+
+        selectionLabel.setText(
+            "투표 현황: " + completedVotes + " / " + totalVoters
+            + "명 완료 (익명)  |  " + selection
         );
     }
 
@@ -238,6 +249,9 @@ public class VotePanel extends JPanel {
         finishVote();
 
         onVote = null;
+        selectedCandidate = "";
+        completedVotes = 0;
+        totalVoters = 0;
         candidatesPanel.removeAll();
 
         statusLabel.setText("투표 대기 중");

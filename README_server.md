@@ -130,3 +130,31 @@ src/test/GameFlowTest.java    서버를 띄우고 3명이 2라운드를 끝까�
 - 역할 전송(`/ROLE`)은 Game(조현규)이 카드를 고른 본인에게만 보낸다. GameFlowTest 3-7/4-7에서 라이어가 결과 전까지 어떤 메시지로도 제시어를 받지 않는 것을 확인
 
 테스트 실행 (다른 서버를 끈 상태에서): `java -cp out test.GameRulesTest`, `java -cp out test.GameFlowTest`
+
+## 게임 종료 후 결과 화면 복귀 (3주차 테스트 후, 최예린)
+
+게임이 끝나자마자 방장이 시작을 누르면 최종 순위를 보던 사람까지 다음 게임으로 끌려가던 문제를 막는다.
+
+- `Room.endGame()`: 방을 대기 중으로 돌리면서 그 순간의 참가자 전원을 "결과 화면에 있는 사람"으로 기록
+- `Room.backToRoom(Player)`: `/BACK_TO_ROOM`을 받으면 그 사람을 뺀다. 방을 나간 사람(`leave`)도 빠진다
+- `Room.isEveryoneBack()`: 모두 돌아왔으면 true. 게임 종료 후 `Room.RESULT_WAIT_MILLIS`(15초)가 지나면 남은 사람도 돌아온 것으로 본다 (한 명이 자리를 비워 영영 시작 못 하는 일 방지)
+- `Room.countViewingResult()`: 아직 결과 화면에 있는 인원 수
+- 단독 테스트: `java -cp out test.RoomResultTest` (13개)
+
+**조현규 님이 붙일 것 (두 군데)**
+
+```java
+// ClientHandler 명령 분기
+case Protocol.BACK_TO_ROOM:
+    if (currentRoom != null && player != null) {
+        currentRoom.backToRoom(player);
+    }
+    break;
+
+// handleGameStart()의 synchronized (room) 안, "이미 게임 중입니다" 검사 다음
+if (!room.isEveryoneBack()) {
+    sendError("아직 결과 화면에 있는 사람이 있습니다");
+    return;
+}
+```
+

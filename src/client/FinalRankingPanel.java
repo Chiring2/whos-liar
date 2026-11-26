@@ -37,8 +37,14 @@ public class FinalRankingPanel extends JPanel {
 
     private final JButton returnButton =
         new JButton("대기실로 돌아가기");
+    private final JButton leaveButton = new JButton("방 나가기");
+    private final JLabel autoReturnLabel = new JLabel(" ", SwingConstants.CENTER);
 
     private Runnable onReturn;
+    private Runnable onAutoReturn;
+    private Runnable onLeave;
+    private javax.swing.Timer autoReturnTimer;
+    private int autoReturnSeconds = 15;
 
     public FinalRankingPanel() {
 
@@ -127,17 +133,61 @@ public class FinalRankingPanel extends JPanel {
             }
         });
 
-        JPanel footer = new JPanel(
-            new FlowLayout(FlowLayout.CENTER)
-        );
+        leaveButton.setEnabled(false);
+        leaveButton.setPreferredSize(new Dimension(150, 44));
+        leaveButton.addActionListener(e -> {
+            stopAutoReturn();
+            if (onLeave != null) {
+                onLeave.run();
+            }
+        });
 
-        footer.add(returnButton);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        buttons.add(returnButton);
+        buttons.add(leaveButton);
+
+        JPanel footer = new JPanel(new BorderLayout(0, 5));
+        footer.add(autoReturnLabel, BorderLayout.NORTH);
+        footer.add(buttons, BorderLayout.SOUTH);
         add(footer, BorderLayout.SOUTH);
     }
 
     // 대기실 복귀 동작 등록
     public void setReturnAction(Runnable action) {
         onReturn = action;
+    }
+
+    public void setLeaveAction(Runnable action) {
+        onLeave = action;
+    }
+
+    // 15초 만료는 서버에서도 자동 복귀 처리하므로 재요청을 보내지 않는다.
+    public void setAutoReturnAction(Runnable action) {
+        onAutoReturn = action;
+    }
+
+    public void stopAutoReturn() {
+        if (autoReturnTimer != null) {
+            autoReturnTimer.stop();
+            autoReturnTimer = null;
+        }
+    }
+
+    private void startAutoReturn(int seconds) {
+        stopAutoReturn();
+        autoReturnSeconds = seconds;
+        autoReturnLabel.setText(seconds + "초 후 자동으로 대기실로 돌아갑니다.");
+        autoReturnTimer = new javax.swing.Timer(1000, e -> {
+            autoReturnSeconds--;
+            autoReturnLabel.setText(autoReturnSeconds + "초 후 자동으로 대기실로 돌아갑니다.");
+            if (autoReturnSeconds <= 0) {
+                stopAutoReturn();
+                if (onAutoReturn != null) {
+                    onAutoReturn.run();
+                }
+            }
+        });
+        autoReturnTimer.start();
     }
 
     // /GAME_OVER|닉네임:점수,닉네임:점수,...
@@ -205,11 +255,14 @@ public class FinalRankingPanel extends JPanel {
         );
 
         returnButton.setEnabled(true);
+        leaveButton.setEnabled(true);
+        startAutoReturn(15);
     }
 
     // 다음 게임을 위한 초기화
     public void reset() {
 
+        stopAutoReturn();
         rankingModel.setRowCount(0);
 
         statusLabel.setText(
@@ -217,6 +270,8 @@ public class FinalRankingPanel extends JPanel {
         );
 
         returnButton.setEnabled(false);
+        leaveButton.setEnabled(false);
+        autoReturnLabel.setText(" ");
     }
 
     // 서버 없이 화면 미리보기
