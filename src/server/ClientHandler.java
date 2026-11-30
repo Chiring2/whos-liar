@@ -176,6 +176,11 @@ public class ClientHandler implements Runnable {
                 handleGameStart();
                 break;
 
+            // 최종 순위 화면에서 "대기실로 돌아가기" (3주차 테스트 후 추가, 현규)
+            case Protocol.BACK_TO_ROOM:
+                handleBackToRoom();
+                break;
+
             // ----- 게임 진행 (3주차, 현규) -----
             // 값이 하나뿐이라 모두 2개로만 나눈다 (발언·정답 내용에 | 가 있어도 잘리지 않게)
             case Protocol.CARD_PICK:
@@ -301,8 +306,13 @@ public class ClientHandler implements Runnable {
             return;
         }
 
-        if (!mode.equals("NORMAL") && !mode.equals("FOOL") && !mode.equals("SPY")) {
+        if (!mode.equals(Protocol.MODE_NORMAL) && !mode.equals(Protocol.MODE_FOOL) && !mode.equals(Protocol.MODE_SPY)) {
             sendError("게임 모드는 NORMAL, FOOL, SPY 중 하나여야 합니다");
+            return;
+        }
+        // 스파이 모드는 4명 이상이어야 시작할 수 있으므로, 최대 인원이 그보다 적은 방은 처음부터 만들지 않는다 (4주차 회의)
+        if (maxPlayers < Game.minPlayers(mode)) {
+            sendError("스파이 모드는 최대 인원이 " + Game.minPlayers(mode) + "명 이상이어야 합니다");
             return;
         }
 
@@ -489,10 +499,27 @@ public class ClientHandler implements Runnable {
         room.broadcast(Protocol.make(Protocol.ROOM_INFO, room.getRoomInfoString()));
     }
 
+    // ===================== 결과 화면 → 대기실 복귀 (3주차 테스트 후 추가, 현규) =====================
+
+    /*
+     * /BACK_TO_ROOM 처리. 최종 순위 화면을 다 본 사람을 예린 Room의 "결과 화면 대기 목록"에서 뺀다.
+     * 방에 없거나 이미 빠진 사람이 보내도 할 일이 없을 뿐이라 /ERROR는 보내지 않는다
+     * (클라이언트는 보낸 뒤 바로 대기실로 넘어가므로, 오류 창이 뜨면 오히려 헷갈린다).
+     */
+    private void handleBackToRoom() {
+        Room room = currentRoom;
+        Player me = player;
+        if (room == null || me == null) {
+            return;
+        }
+        room.backToRoom(me);
+        Server.log(room.getId() + "번 방 " + nickname + " 대기실 복귀 (남은 결과 화면 " + room.countViewingResult() + "명)");
+    }
+
     // ===================== 게임 시작 검증 (2주차 6일차, 현규) =====================
 
     /*
-     * /GAME_START 처리. 방장인지, 3명 이상인지, 대기 중(WAIT)인지 확인한 뒤
+     * /GAME_START 처리. 방장인지, 최소 인원(일반·바보 3명, 스파이 4명) 이상인지, 대기 중(WAIT)인지, 모두 대기실로 돌아왔는지 확인한 뒤
      * 통과하면 시작 카운트다운(/COUNTDOWN 5→1)을 돌린다. 하나라도 안 맞으면 /ERROR.
      */
     private void handleGameStart() {
@@ -509,12 +536,19 @@ public class ClientHandler implements Runnable {
                 sendError("방장만 게임을 시작할 수 있습니다");
                 return;
             }
-            if (room.getPlayerCount() < MIN_PLAYERS) {
-                sendError(MIN_PLAYERS + "명 이상 모여야 시작할 수 있습니다");
+            // 일반·바보 3명, 스파이 4명 (4주차)
+            int min = Game.minPlayers(room.getMode());
+            if (room.getPlayerCount() < min) {
+                sendError(min + "명 이상 모여야 시작할 수 있습니다");
                 return;
             }
             if (room.getState() != RoomState.WAIT) {
                 sendError("이미 게임 중입니다");
+                return;
+            }
+            // 게임이 막 끝나 최종 순위를 보고 있는 사람이 있으면 시작하지 않는다 (15초 지나면 예린 Room이 자동으로 통과시킴)
+            if (!room.isEveryoneBack()) {
+                sendError("아직 결과 화면에 있는 사람이 있습니다");
                 return;
             }
             if (!Countdown.start(room)) {
@@ -524,8 +558,6 @@ public class ClientHandler implements Runnable {
         }
         Server.log(room.getId() + "번 방 시작 카운트다운 (방장 " + nickname + ")");
     }
-
-    private static final int MIN_PLAYERS = 3;   // 게임 시작 최소 인원
 
     // ===================== 게임 진행 요청 (3주차, 현규) =====================
 

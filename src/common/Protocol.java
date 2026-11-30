@@ -45,7 +45,7 @@ public class Protocol {
     public static final String PLAYERS = "/PLAYERS";               // S→방  /PLAYERS|닉1,닉2,...
     public static final String ROOM_LEAVE = "/ROOM_LEAVE";         // C→S  /ROOM_LEAVE
     public static final String ROOM_LEFT = "/ROOM_LEFT";           // S→C  /ROOM_LEFT
-    public static final String BACK_TO_ROOM = "/BACK_TO_ROOM";   // C→S  최종 순위 확인 후 대기실 복귀 (서버 구현 대기)
+    public static final String BACK_TO_ROOM = "/BACK_TO_ROOM";   // C→S  최종 순위 확인 후 대기실 복귀 (서버: ClientHandler.handleBackToRoom → Room.backToRoom)
     public static final String CHAT = "/CHAT";                     // C→S  /CHAT|내용,  S→방  /CHAT|닉네임|내용
     public static final String SYSTEM = "/SYSTEM";                 // S→방  /SYSTEM|내용
     public static final String GAME_START = "/GAME_START";         // C→S  /GAME_START (방장, 3명 이상, WAIT)
@@ -56,19 +56,19 @@ public class Protocol {
     public static final String CARD_START = "/CARD_START";
     public static final String CARD_PICK = "/CARD_PICK";
     public static final String CARD_TAKEN = "/CARD_TAKEN";         // S→방  /CARD_TAKEN|카드번호|닉네임
-    public static final String ROLE = "/ROLE";
+    public static final String ROLE = "/ROLE";                     // S→1명 /ROLE|CITIZEN|제시어, /ROLE|LIAR|카테고리, /ROLE|SPY|제시어 (4주차)
     public static final String TURN = "/TURN";                     // S→방  /TURN|닉네임|제한시간
     public static final String SPEAK = "/SPEAK";
     public static final String SPEECH = "/SPEECH";                 // S→방  /SPEECH|닉네임|내용
     public static final String FREE_CHAT = "/FREE_CHAT";
-    public static final String VOTE_START = "/VOTE_START";
+    public static final String VOTE_START = "/VOTE_START";         // S→방  /VOTE_START|제한시간|ANON (4주차 재투표: 끝에 |후보1,후보2)
     public static final String VOTE = "/VOTE";                     // C→S  /VOTE|닉네임
     public static final String VOTE_STATUS = "/VOTE_STATUS";
     public static final String VOTE_RESULT = "/VOTE_RESULT";       // S→방  /VOTE_RESULT|닉1:표수,닉2:표수 (3주차 추가: 투표가 끝나면 사람별 득표수, 표 많은 순)
-    public static final String REVEAL = "/REVEAL";                 // S→방  /REVEAL|닉네임|득표수|정체 (동점이면 NONE)
+    public static final String REVEAL = "/REVEAL";                 // S→방  /REVEAL|닉네임|득표수|정체 (정체 LIAR/CITIZEN/SPY, 동점이면 NONE)
     public static final String GUESS_START = "/GUESS_START";       // S→방  /GUESS_START|라이어닉네임|제한시간
     public static final String GUESS = "/GUESS";
-    public static final String ROUND_RESULT = "/ROUND_RESULT";
+    public static final String ROUND_RESULT = "/ROUND_RESULT";     // S→방  /ROUND_RESULT|승리팀|라이어|제시어|닉:+점수,…|라이어가받은단어|스파이 (4주차: 끝 두 칸 추가, 해당 모드가 아니면 빈 값)
     public static final String GAME_OVER = "/GAME_OVER";
 
     // ===== 공통 =====
@@ -77,6 +77,13 @@ public class Protocol {
     // ===== 값 =====
     public static final String CITIZEN = "CITIZEN";
     public static final String LIAR = "LIAR";
+    public static final String SPY = "SPY";        // 역할·정체 값이자 승리팀 값(스파이 적발), 게임 모드 값 (4주차)
+    public static final String VOID = "VOID";      // 승리팀 값: 재투표까지 동점이라 라운드 무효 (4주차)
+
+    // 게임 모드 (/ROOM_CREATE, /ROOM_INFO의 모드 칸)
+    public static final String MODE_NORMAL = "NORMAL";
+    public static final String MODE_FOOL = "FOOL";
+    public static final String MODE_SPY = SPY;
 
     // 명령어별 값 개수·의미는 docs/WhosLiar_Protocol.md 참고
 
