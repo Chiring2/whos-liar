@@ -10,12 +10,11 @@ import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 
+import common.Protocol;
+
 public class WaitingRoomPanel extends JPanel {
 
-    // ==============================
     // 대기실 정보
-    // ==============================
-
     private final JLabel titleLabel =
         new JLabel("대기실");
 
@@ -25,29 +24,28 @@ public class WaitingRoomPanel extends JPanel {
     private final JLabel hostLabel =
         new JLabel("방장: -");
 
-    // 게임 시작 카운트다운
     private final JLabel countdownLabel =
         new JLabel(" ", SwingConstants.CENTER);
 
     // 현재 방 정보
     private String currentRoomId = "";
     private String currentRoomTitle = "";
+    private String currentMode = Protocol.MODE_NORMAL;
 
-    // ==============================
     // 참가자 및 채팅
-    // ==============================
-
     private final DefaultListModel<String> playerModel =
         new DefaultListModel<>();
 
     private final JTextArea chatArea = new JTextArea();
     private final JTextField chatField = new JTextField();
 
-    // 게임 시작 버튼
     private final JButton startButton =
         new JButton("게임 시작");
 
-    // 시작 버튼은 방장이고 카운트다운 중이 아닐 때만 누를 수 있다.
+    // 이모티콘 영역
+    private final EmojiBar emojiBar;
+
+    // 게임 시작 버튼 상태
     private boolean isHost = false;
     private boolean countdownLocked = false;
 
@@ -56,19 +54,20 @@ public class WaitingRoomPanel extends JPanel {
     private Runnable onLeave;
     private Runnable onStart;
 
-    // ==============================
-    // 생성자
-    // ==============================
-
+    // 독립 실행용 생성자
     public WaitingRoomPanel() {
+
+        this(new EmojiBar.Cooldown());
+    }
+
+    // 실제 게임에서는 공통 이모티콘 제한 객체 사용
+    public WaitingRoomPanel(
+            EmojiBar.Cooldown cooldown) {
 
         setLayout(new BorderLayout(12, 12));
         setBorder(new EmptyBorder(18, 18, 18, 18));
 
-        // --------------------------
         // 상단 방 정보
-        // --------------------------
-
         titleLabel.setFont(
             new Font("SansSerif", Font.BOLD, 25)
         );
@@ -77,9 +76,8 @@ public class WaitingRoomPanel extends JPanel {
             new Font("SansSerif", Font.BOLD, 22)
         );
 
-        JPanel top = new JPanel(
-            new BorderLayout(0, 6)
-        );
+        JPanel top =
+            new JPanel(new BorderLayout(0, 6));
 
         top.add(titleLabel, BorderLayout.NORTH);
         top.add(countdownLabel, BorderLayout.CENTER);
@@ -87,13 +85,9 @@ public class WaitingRoomPanel extends JPanel {
 
         add(top, BorderLayout.NORTH);
 
-        // --------------------------
         // 왼쪽 참가자 목록
-        // --------------------------
-
-        JPanel players = new JPanel(
-            new BorderLayout(5, 5)
-        );
+        JPanel players =
+            new JPanel(new BorderLayout(5, 5));
 
         players.setPreferredSize(
             new Dimension(190, 0)
@@ -104,8 +98,13 @@ public class WaitingRoomPanel extends JPanel {
             BorderLayout.NORTH
         );
 
+        JList<String> playerList =
+            new JList<>(playerModel);
+
+        playerList.setFixedCellHeight(26);
+
         players.add(
-            new JScrollPane(new JList<>(playerModel)),
+            new JScrollPane(playerList),
             BorderLayout.CENTER
         );
 
@@ -113,13 +112,9 @@ public class WaitingRoomPanel extends JPanel {
 
         add(players, BorderLayout.WEST);
 
-        // --------------------------
         // 오른쪽 채팅창
-        // --------------------------
-
-        JPanel chat = new JPanel(
-            new BorderLayout(5, 5)
-        );
+        JPanel chat =
+            new JPanel(new BorderLayout(5, 5));
 
         chat.add(
             new JLabel("방 채팅"),
@@ -130,56 +125,82 @@ public class WaitingRoomPanel extends JPanel {
         chatArea.setLineWrap(true);
         chatArea.setWrapStyleWord(true);
 
+        chatArea.setFont(
+            new Font("SansSerif", Font.PLAIN, 15)
+        );
+
+        chatArea.setBorder(
+            new EmptyBorder(6, 6, 6, 6)
+        );
+
         chat.add(
             new JScrollPane(chatArea),
             BorderLayout.CENTER
         );
 
-        // 채팅 입력창과 전송 버튼
-        JButton sendButton = new JButton("전송");
+        // 채팅 입력창 및 전송 버튼
+        JButton sendButton =
+            new JButton("전송");
 
-        JPanel sendBox = new JPanel(
-            new BorderLayout(6, 0)
-        );
+        JPanel sendBox =
+            new JPanel(new BorderLayout(6, 0));
 
         sendBox.add(chatField, BorderLayout.CENTER);
         sendBox.add(sendButton, BorderLayout.EAST);
 
-        chat.add(sendBox, BorderLayout.SOUTH);
+        // 이모티콘 클릭 시 즉시 전송
+        emojiBar = new EmojiBar(
+            cooldown,
+            this::sendEmoji
+        );
+
+        JPanel chatControls =
+            new JPanel(new BorderLayout(0, 5));
+
+        chatControls.add(
+            emojiBar,
+            BorderLayout.NORTH
+        );
+
+        chatControls.add(
+            sendBox,
+            BorderLayout.SOUTH
+        );
+
+        chat.add(
+            chatControls,
+            BorderLayout.SOUTH
+        );
 
         add(chat, BorderLayout.CENTER);
 
-        // 채팅 전송 이벤트
+        // 버튼 및 Enter 키로 채팅 전송
         sendButton.addActionListener(e -> sendChat());
-
-        // Enter 키로 채팅 전송
         chatField.addActionListener(e -> sendChat());
 
-        // --------------------------
-        // 하단 게임 버튼
-        // --------------------------
+        // 하단 버튼
+        JButton leaveButton =
+            new JButton("방 나가기");
 
-        JButton leaveButton = new JButton("방 나가기");
-
-        // 방장 확인 전까지 게임 시작 비활성화
         startButton.setEnabled(false);
 
-        JPanel bottom = new JPanel(
-            new FlowLayout(FlowLayout.RIGHT)
-        );
+        JPanel bottom =
+            new JPanel(new FlowLayout(FlowLayout.RIGHT));
 
         bottom.add(startButton);
         bottom.add(leaveButton);
 
         add(bottom, BorderLayout.SOUTH);
 
-        // 방 나가기 버튼
+        // 방 나가기
         leaveButton.addActionListener(e -> {
 
             if (onLeave != null) {
+
                 onLeave.run();
 
             } else {
+
                 JOptionPane.showMessageDialog(
                     this,
                     "방 나가기는 서버 연동 후 사용할 수 있습니다."
@@ -187,7 +208,7 @@ public class WaitingRoomPanel extends JPanel {
             }
         });
 
-        // 게임 시작 버튼
+        // 게임 시작
         startButton.addActionListener(e -> {
 
             if (onStart != null) {
@@ -196,10 +217,7 @@ public class WaitingRoomPanel extends JPanel {
         });
     }
 
-    // ==============================
     // 서버 전송 기능 연결
-    // ==============================
-
     public void setActions(
             Consumer<String> chatAction,
             Runnable leaveAction,
@@ -208,11 +226,11 @@ public class WaitingRoomPanel extends JPanel {
         onChat = chatAction;
         onLeave = leaveAction;
         onStart = startAction;
-    }
 
-    // ==============================
-    // 방 번호 및 제목 관리
-    // ==============================
+        emojiBar.setActive(
+            onChat != null && !currentRoomId.isEmpty()
+        );
+    }
 
     // 현재 방 번호 저장
     public void setRoomId(String roomId) {
@@ -222,9 +240,13 @@ public class WaitingRoomPanel extends JPanel {
             : roomId.trim();
 
         updateRoomTitle();
+
+        emojiBar.setActive(
+            onChat != null && !currentRoomId.isEmpty()
+        );
     }
 
-    // 방 번호와 제목을 함께 표시
+    // 방 번호와 제목 표시
     private void updateRoomTitle() {
 
         String idText = currentRoomId.isEmpty()
@@ -240,11 +262,7 @@ public class WaitingRoomPanel extends JPanel {
         );
     }
 
-    // ==============================
-    // 서버 방 정보 처리
-    // ==============================
-
-    // /ROOM_INFO 메시지 처리
+    // 서버의 ROOM_INFO 메시지 처리
     public void setRoomInfo(
             String title,
             int maxPlayers,
@@ -254,18 +272,50 @@ public class WaitingRoomPanel extends JPanel {
             String host) {
 
         currentRoomTitle = title;
+        currentMode = mode;
+
         updateRoomTitle();
+
+        int minPlayers =
+            Protocol.MODE_SPY.equals(currentMode)
+                ? 4 : 3;
 
         infoLabel.setText(
             "최대 " + maxPlayers + "명 | "
             + rounds + "라운드 | "
-            + seconds + "초 | 모드: " + mode
+            + seconds + "초 | 모드: "
+            + getModeName(currentMode)
+            + " | 시작: " + minPlayers + "명 이상"
         );
 
         hostLabel.setText("방장: " + host);
     }
 
-    // /PLAYERS 메시지 처리
+    // 현재 방의 게임 모드
+    public String getCurrentMode() {
+
+        return currentMode;
+    }
+
+    // 게임 모드 한글 변환
+    public static String getModeName(String mode) {
+
+        if (Protocol.MODE_FOOL.equals(mode)) {
+            return "바보";
+        }
+
+        if (Protocol.MODE_SPY.equals(mode)) {
+            return "스파이";
+        }
+
+        if (Protocol.MODE_NORMAL.equals(mode)) {
+            return "일반";
+        }
+
+        return "알 수 없음";
+    }
+
+    // 참가자 목록 갱신
     public void setPlayers(String names) {
 
         playerModel.clear();
@@ -282,53 +332,72 @@ public class WaitingRoomPanel extends JPanel {
         }
     }
 
-    // 방장 여부에 따른 게임 시작 버튼 활성화
+    // 방장 여부 저장
     public void setHost(boolean host) {
+
         isHost = host;
         updateStartButton();
     }
 
+    // 방장이고 카운트다운 중이 아닐 때만 시작 가능
     private void updateStartButton() {
-        startButton.setEnabled(isHost && !countdownLocked);
+
+        startButton.setEnabled(
+            isHost && !countdownLocked
+        );
     }
 
-    // ==============================
-    // 게임 시작 카운트다운
-    // ==============================
-
-    // /COUNTDOWN 메시지 처리
+    // 서버 카운트다운 메시지 처리
     public void updateCountdown(int seconds) {
-        // 서버에서 0을 보내면 취소 → 방장 버튼을 다시 활성화한다.
+
         countdownLocked = seconds > 0;
+
         updateStartButton();
 
         if (seconds == 0) {
-            countdownLabel.setText("게임 시작이 취소되었습니다.");
+
+            countdownLabel.setText(
+                "게임 시작이 취소되었습니다."
+            );
+
         } else if (seconds > 0) {
-            countdownLabel.setText("게임 시작까지 " + seconds + "초");
+
+            countdownLabel.setText(
+                "게임 시작까지 " + seconds + "초"
+            );
         }
     }
 
-    // 카운트다운 완료 후 게임이 끝날 때까지 시작 버튼은 잠금 상태
+    // 카운트다운 완료
     public void finishCountdown() {
+
         countdownLocked = true;
         updateStartButton();
-        countdownLabel.setText("카운트다운 완료");
+
+        countdownLabel.setText(
+            "카운트다운 완료"
+        );
+
+        emojiBar.setActive(false);
     }
 
-    // 대기실 복귀 시에만 잠금 해제
+    // 대기실 복귀 시 초기화
     public void clearCountdown() {
+
         countdownLocked = false;
         updateStartButton();
+
         countdownLabel.setText(" ");
+
+        emojiBar.setActive(
+            onChat != null && !currentRoomId.isEmpty()
+        );
     }
 
-    // ==============================
-    // 채팅 및 시스템 메시지
-    // ==============================
-
-    // 일반 채팅 표시
-    public void addChat(String nickname, String message) {
+    // 일반 채팅 및 이모티콘 표시
+    public void addChat(
+            String nickname,
+            String message) {
 
         chatArea.append(
             "[" + nickname + "] " + message + "\n"
@@ -351,47 +420,52 @@ public class WaitingRoomPanel extends JPanel {
         );
     }
 
-    // ==============================
-    // 방 퇴장 및 초기화
-    // ==============================
-
+    // 방 퇴장 시 초기화
     public void resetRoom() {
 
-        // 방 번호 및 제목 초기화
         currentRoomId = "";
         currentRoomTitle = "";
+        currentMode = Protocol.MODE_NORMAL;
+
         updateRoomTitle();
 
-        // 방 정보 초기화
         infoLabel.setText("방 정보를 기다리는 중...");
         hostLabel.setText("방장: -");
 
-        // 카운트다운 초기화
         clearCountdown();
 
-        // 참가자 및 채팅 초기화
         playerModel.clear();
         chatArea.setText("");
         chatField.setText("");
 
-        // 게임 시작 버튼 비활성화
         setHost(false);
+
+        emojiBar.setActive(false);
     }
 
-    // ==============================
-    // 채팅 전송
-    // ==============================
+    // 이모티콘을 입력창 없이 즉시 전송
+    private void sendEmoji(String emoji) {
 
+        if (onChat == null
+                || currentRoomId.isEmpty()) {
+
+            return;
+        }
+
+        onChat.accept(emoji);
+    }
+
+    // 일반 채팅 전송
     private void sendChat() {
 
-        String message = chatField.getText().trim();
+        String message =
+            chatField.getText().trim();
 
         if (message.isEmpty()) {
             return;
         }
 
-        // 채팅 길이 검사
-        if (message.length() > 100) {
+        if (message.length() > Protocol.MAX_TEXT) {
 
             JOptionPane.showMessageDialog(
                 this,
@@ -401,7 +475,6 @@ public class WaitingRoomPanel extends JPanel {
             return;
         }
 
-        // 서버 전송 기능 확인
         if (onChat == null) {
 
             JOptionPane.showMessageDialog(
@@ -412,17 +485,11 @@ public class WaitingRoomPanel extends JPanel {
             return;
         }
 
-        // 서버로 채팅 전송
         onChat.accept(message);
-
-        // 입력창 초기화
         chatField.setText("");
     }
 
-    // ==============================
-    // 서버 없이 GUI 미리보기
-    // ==============================
-
+    // 서버 없이 대기실 확인
     public static void main(String[] args) {
 
         SwingUtilities.invokeLater(() -> {
@@ -431,9 +498,9 @@ public class WaitingRoomPanel extends JPanel {
                 "Who's Liar - 대기실 미리보기"
             );
 
-            WaitingRoomPanel room = new WaitingRoomPanel();
+            WaitingRoomPanel room =
+                new WaitingRoomPanel();
 
-            // 미리보기 전용 방 정보
             room.setRoomId("1");
 
             room.setRoomInfo(
@@ -441,37 +508,31 @@ public class WaitingRoomPanel extends JPanel {
                 6,
                 3,
                 30,
-                "NORMAL",
+                Protocol.MODE_SPY,
                 "테스트A"
             );
 
-            // 테스트 참가자 목록
             room.setPlayers(
-                "테스트A,테스트B,테스트C"
+                "테스트A,테스트B,테스트C,테스트D"
             );
 
-            // 테스트 방장 설정
             room.setHost(true);
 
-            // 테스트 시스템 메시지
             room.addSystemMessage(
-                "테스트용 대기실입니다. "
-                + "실제 서버에는 연결되지 않았습니다."
+                "테스트용 대기실입니다."
             );
 
-            // 미리보기 버튼 동작
             room.setActions(
 
-                // 채팅 전송
-                msg -> room.addChat("테스트A", msg),
+                msg -> room.addChat(
+                    "테스트A", msg
+                ),
 
-                // 방 나가기
                 () -> JOptionPane.showMessageDialog(
                     room,
                     "방 나가기 클릭 (미리보기)"
                 ),
 
-                // 게임 시작
                 () -> JOptionPane.showMessageDialog(
                     room,
                     "게임 시작 클릭 (미리보기)"
@@ -479,8 +540,8 @@ public class WaitingRoomPanel extends JPanel {
             );
 
             frame.setContentPane(room);
-
-            frame.setSize(850, 550);
+            frame.setSize(1200, 750);
+            frame.setResizable(false);
             frame.setLocationRelativeTo(null);
 
             frame.setDefaultCloseOperation(

@@ -6,46 +6,52 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.util.function.Consumer;
 
-import javax.swing.JButton;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
-import javax.swing.JTextField;
-import javax.swing.SwingConstants;
-import javax.swing.SwingUtilities;
-import javax.swing.Timer;
+import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 
 import common.Protocol;
 
 public class RoundOutcomePanel extends JPanel {
 
+    // 결과 화면 제목 및 안내
     private final JLabel titleLabel =
         new JLabel("라운드 결과 대기 중", SwingConstants.CENTER);
 
     private final JLabel statusLabel =
         new JLabel(" ", SwingConstants.CENTER);
 
-    private final JTextArea detailArea = new JTextArea();
+    private final JTextArea detailArea =
+        new JTextArea();
 
     // 라이어 정답 입력
-    private final JTextField guessField = new JTextField();
-    private final JButton guessButton = new JButton("정답 제출");
+    private final JTextField guessField =
+        new JTextField();
+
+    private final JButton guessButton =
+        new JButton("정답 제출");
+
     private final JPanel guessPanel =
         new JPanel(new BorderLayout(8, 0));
 
     private Consumer<String> onGuess;
     private Timer guessTimeout;
+
     private boolean canGuess = false;
+
+    // 스파이 적발 상태
+    private boolean spyCaught = false;
+    private String revealedSpy = "";
+
+    // 동점 및 무투표 상태
+    private boolean noAccused = false;
+    private boolean noVotes = false;
 
     public RoundOutcomePanel() {
 
         setLayout(new BorderLayout(12, 12));
         setBorder(new EmptyBorder(18, 18, 18, 18));
 
+        // 상단 제목
         titleLabel.setFont(
             new Font("SansSerif", Font.BOLD, 25)
         );
@@ -54,9 +60,8 @@ public class RoundOutcomePanel extends JPanel {
             new Font("SansSerif", Font.BOLD, 18)
         );
 
-        JPanel heading = new JPanel(
-            new BorderLayout(0, 10)
-        );
+        JPanel heading =
+            new JPanel(new BorderLayout(0, 10));
 
         heading.add(titleLabel, BorderLayout.NORTH);
         heading.add(statusLabel, BorderLayout.SOUTH);
@@ -84,16 +89,19 @@ public class RoundOutcomePanel extends JPanel {
         // 정답 입력 영역
         guessPanel.add(guessField, BorderLayout.CENTER);
         guessPanel.add(guessButton, BorderLayout.EAST);
+
         guessPanel.setVisible(false);
 
         add(guessPanel, BorderLayout.SOUTH);
 
+        // 버튼과 Enter 키로 정답 제출
         guessButton.addActionListener(e -> submitGuess());
         guessField.addActionListener(e -> submitGuess());
     }
 
     // 서버에 정답을 전송할 동작 연결
     public void setGuessAction(Consumer<String> action) {
+
         onGuess = action;
     }
 
@@ -107,21 +115,46 @@ public class RoundOutcomePanel extends JPanel {
 
         stopGuess();
 
-        titleLabel.setText("정체 공개");
+        noAccused = Protocol.NONE.equals(accused);
+        noVotes = noAccused && votes == 0;
 
-        if ("NONE".equals(accused)) {
+        spyCaught =
+            Protocol.SPY.equals(identity)
+            && !noAccused;
+
+        revealedSpy = spyCaught ? accused : "";
+
+        titleLabel.setText(
+            spyCaught
+                ? "스파이 정체 공개"
+                : "정체 공개"
+        );
+
+        String explanation = "";
+
+        if (noAccused) {
 
             statusLabel.setText(
-                "지목된 사람이 없습니다. (동점 또는 무투표)"
+                "라이어를 찾지 못했습니다."
             );
 
-        } else if ("LIAR".equals(identity)) {
+            explanation = noVotes
+                ? "아무도 투표하지 않았습니다.\n라이어가 승리합니다.\n\n"
+                : "동점이라 라이어를 찾지 못했습니다.\n라이어가 승리합니다.\n\n";
+
+        } else if (spyCaught) {
+
+            statusLabel.setText(
+                accused + " (" + votes + "표) - 스파이!"
+            );
+
+        } else if (Protocol.LIAR.equals(identity)) {
 
             statusLabel.setText(
                 accused + " (" + votes + "표) - 라이어!"
             );
 
-        } else if ("CITIZEN".equals(identity)) {
+        } else if (Protocol.CITIZEN.equals(identity)) {
 
             statusLabel.setText(
                 accused + " (" + votes + "표) - 시민!"
@@ -134,11 +167,13 @@ public class RoundOutcomePanel extends JPanel {
             );
         }
 
-        // 투표 결과도 함께 표시
         detailArea.setText(
-            "[참가자별 득표수]\n"
+            explanation
+            + "[참가자별 득표수]\n"
             + formatCounts(voteCounts)
         );
+
+        detailArea.setCaretPosition(0);
 
         guessPanel.setVisible(false);
 
@@ -146,7 +181,7 @@ public class RoundOutcomePanel extends JPanel {
         repaint();
     }
 
-    // 라이어 정답 기회
+    // 라이어 공개 및 정답 기회
     // /GUESS_START|라이어닉네임|제한시간
     public void showGuess(
             String liarNickname,
@@ -155,11 +190,28 @@ public class RoundOutcomePanel extends JPanel {
 
         stopGuess();
 
-        titleLabel.setText("라이어 정답 기회");
+        titleLabel.setText(
+            spyCaught
+                ? "라이어 공개 및 정답 기회"
+                : "라이어 정답 기회"
+        );
 
-        // 라이어 본인에게만 입력 권한 부여
-        canGuess = liarNickname.equals(myNickname)
-                && seconds > 0;
+        // 스파이 적발 시 정답은 점수에만 영향을 준다.
+        String rule = spyCaught
+            ? "스파이 적발 결과는 유지됩니다.\n"
+                + "라이어가 맞히면 +1점입니다."
+            : "제시어를 맞히면 라이어가 승리합니다.";
+
+        String revealText =
+            (spyCaught
+                ? "스파이: " + revealedSpy + "\n"
+                : "")
+            + "라이어: " + liarNickname + "\n\n";
+
+        // 라이어만 정답을 제출할 수 있다.
+        canGuess =
+            liarNickname.equals(myNickname)
+            && seconds > 0;
 
         guessField.setText("");
         guessField.setEnabled(canGuess);
@@ -169,11 +221,12 @@ public class RoundOutcomePanel extends JPanel {
         if (canGuess) {
 
             statusLabel.setText(
-                "당신은 라이어입니다. 정답을 한 번 입력하세요!"
+                "정답을 한 번 입력하세요!"
             );
 
             detailArea.setText(
-                "제시어를 맞히면 라이어가 승리합니다.\n"
+                revealText
+                + rule + "\n"
                 + "남은 시간은 게임 화면 오른쪽 위에서 확인하세요."
             );
 
@@ -181,11 +234,12 @@ public class RoundOutcomePanel extends JPanel {
                 () -> guessField.requestFocusInWindow()
             );
 
-            // 제한 시간 경과 시 정답 입력 비활성화
             guessTimeout = new Timer(
                 seconds * 1000,
                 e -> {
+
                     canGuess = false;
+
                     guessField.setEnabled(false);
                     guessButton.setEnabled(false);
 
@@ -205,61 +259,159 @@ public class RoundOutcomePanel extends JPanel {
             );
 
             detailArea.setText(
-                "라이어의 정답 결과를 기다려 주세요."
+                revealText
+                + rule + "\n"
+                + "라이어의 정답 결과를 기다려 주세요."
             );
         }
+
+        detailArea.setCaretPosition(0);
 
         revalidate();
         repaint();
     }
 
-    // 라운드 결과
-    // /ROUND_RESULT|승리팀|라이어|제시어|점수변경
+    // 기존 결과 메시지와의 호환
     public void showRoundResult(
             String winner,
             String liar,
             String word,
             String scoreChanges) {
 
+        String[] fields = Protocol.split(
+            scoreChanges == null ? "" : scoreChanges,
+            3
+        );
+
+        showRoundResult(
+            winner,
+            liar,
+            word,
+            fields[0],
+            fields.length >= 2 ? fields[1] : "",
+            fields.length >= 3 ? fields[2] : revealedSpy
+        );
+    }
+
+    // 4주차 확장 라운드 결과
+    // 승리팀, 라이어, 시민 단어, 점수, 라이어 단어, 스파이
+    public void showRoundResult(
+            String winner,
+            String liar,
+            String word,
+            String scoreChanges,
+            String liarWord,
+            String spy) {
+
         stopGuess();
         guessPanel.setVisible(false);
 
         titleLabel.setText("라운드 결과");
 
-        if ("LIAR".equals(winner)) {
+        StringBuilder result = new StringBuilder();
+
+        if (Protocol.LIAR.equals(winner)) {
 
             statusLabel.setText("라이어 승리!");
 
-        } else if ("CITIZEN".equals(winner)) {
+            if (noAccused) {
+
+                result.append(
+                    noVotes
+                        ? "아무도 투표하지 않아 라이어가 승리했습니다.\n\n"
+                        : "동점이라 라이어를 찾지 못했습니다.\n\n"
+                );
+            }
+
+        } else if (Protocol.CITIZEN.equals(winner)) {
 
             statusLabel.setText("시민 승리!");
 
+        } else if (Protocol.SPY.equals(winner)) {
+
+            statusLabel.setText("스파이 적발!");
+
+        } else if (Protocol.VOID.equals(winner)) {
+
+            // 스파이 모드 무효 라운드
+            statusLabel.setText("라운드 무효");
+
+            result.append(
+                "재투표도 동점이라 이번 라운드는 무효입니다.\n"
+                + "모든 참가자의 획득 점수는 0점입니다.\n"
+                + "무효 라운드도 전체 라운드 수에 포함됩니다.\n\n"
+            );
+
         } else {
 
-            statusLabel.setText(
-                "라운드가 종료되었습니다."
-            );
+            statusLabel.setText("라운드 종료");
         }
 
-        detailArea.setText(
-            "라이어: " + liar + "\n"
-            + "제시어: " + word + "\n\n"
-            + "[이번 라운드 획득 점수]\n"
-            + formatCounts(scoreChanges)
-        );
+        // 라이어 공개
+        if (hasValue(liar)) {
+
+            result.append("라이어: ")
+                  .append(liar)
+                  .append('\n');
+        }
+
+        // 스파이 모드의 스파이 공개
+        if (hasValue(spy)) {
+
+            result.append("스파이: ")
+                  .append(spy)
+                  .append('\n');
+        }
+
+        // 바보 모드는 시민과 라이어의 단어를 구분해서 표시
+        if (hasValue(liarWord)) {
+
+            result.append("\n[바보 모드 제시어 공개]\n");
+
+            result.append("시민이 받은 제시어: ")
+                  .append(word)
+                  .append('\n');
+
+            result.append("라이어가 받은 제시어: ")
+                  .append(liarWord)
+                  .append('\n');
+
+        } else {
+
+            result.append("제시어: ")
+                  .append(word)
+                  .append('\n');
+        }
+
+        // 점수는 서버에서 계산한 값을 그대로 표시
+        result.append("\n[이번 라운드 획득 점수]\n")
+              .append(formatCounts(scoreChanges));
+
+        detailArea.setText(result.toString());
+        detailArea.setCaretPosition(0);
 
         revalidate();
         repaint();
     }
 
-    // 닉네임:숫자 목록을 보기 좋게 변환
+    // 빈 문자열 및 NONE 검사
+    private boolean hasValue(String value) {
+
+        return value != null
+            && !value.trim().isEmpty()
+            && !Protocol.NONE.equals(value);
+    }
+
+    // 닉네임:숫자 목록을 화면에 표시
     private String formatCounts(String value) {
 
         if (value == null || value.trim().isEmpty()) {
+
             return "표시할 정보가 없습니다.";
         }
 
-        StringBuilder result = new StringBuilder();
+        StringBuilder result =
+            new StringBuilder();
 
         for (String item : value.split(",")) {
 
@@ -296,7 +448,8 @@ public class RoundOutcomePanel extends JPanel {
             return;
         }
 
-        String answer = guessField.getText().trim();
+        String answer =
+            guessField.getText().trim();
 
         if (answer.isEmpty()) {
 
@@ -304,6 +457,7 @@ public class RoundOutcomePanel extends JPanel {
                 this,
                 "정답을 입력해주세요."
             );
+
             return;
         }
 
@@ -313,10 +467,11 @@ public class RoundOutcomePanel extends JPanel {
                 this,
                 "정답은 100자 이내로 입력해주세요."
             );
+
             return;
         }
 
-        // 중복 제출 방지
+        // 정답 중복 제출 방지
         canGuess = false;
 
         guessField.setEnabled(false);
@@ -328,7 +483,6 @@ public class RoundOutcomePanel extends JPanel {
 
         stopGuessTimer();
 
-        // 실제 게임에서는 서버로 /GUESS 전송
         onGuess.accept(answer);
     }
 
@@ -336,6 +490,7 @@ public class RoundOutcomePanel extends JPanel {
     private void stopGuessTimer() {
 
         if (guessTimeout != null) {
+
             guessTimeout.stop();
             guessTimeout = null;
         }
@@ -345,16 +500,23 @@ public class RoundOutcomePanel extends JPanel {
     private void stopGuess() {
 
         stopGuessTimer();
+
         canGuess = false;
 
         guessField.setEnabled(false);
         guessButton.setEnabled(false);
     }
 
-    // 다음 라운드 시작 시 초기화
+    // 새 라운드 시작 시 초기화
     public void reset() {
 
         stopGuess();
+
+        spyCaught = false;
+        revealedSpy = "";
+
+        noAccused = false;
+        noVotes = false;
 
         guessPanel.setVisible(false);
         guessField.setText("");
@@ -367,76 +529,139 @@ public class RoundOutcomePanel extends JPanel {
         repaint();
     }
 
-    // 서버 없이 화면 미리보기
+    // 서버 없이 모드별 결과 화면 확인
     public static void main(String[] args) {
 
         SwingUtilities.invokeLater(() -> {
 
             JFrame frame = new JFrame(
-                "Who's Liar - 라운드 결과 미리보기"
+                "Who's Liar - 모드별 결과 미리보기"
             );
 
             RoundOutcomePanel panel =
                 new RoundOutcomePanel();
 
-            // 미리보기용 정답 제출
-            panel.setGuessAction(answer ->
-                JOptionPane.showMessageDialog(
-                    panel,
-                    "미리보기 정답: " + answer
-                )
-            );
+            JButton foolButton =
+                new JButton("바보 모드");
 
-            JButton reveal =
-                new JButton("정체 공개");
+            JButton voidButton =
+                new JButton("라운드 무효");
 
-            JButton guess =
-                new JButton("정답 입력");
+            JButton tieButton =
+                new JButton("동점");
 
-            JButton result =
-                new JButton("라운드 결과");
+            JButton noVoteButton =
+                new JButton("무투표");
 
-            reveal.addActionListener(e ->
-                panel.showReveal(
-                    "테스트B",
-                    2,
-                    "LIAR",
-                    "테스트B:2,테스트C:1,테스트A:0"
-                )
-            );
+            JButton spyButton =
+                new JButton("스파이 적발");
 
-            // 미리보기에서는 30초
-            guess.addActionListener(e ->
-                panel.showGuess(
-                    "테스트B",
-                    "테스트B",
-                    30
-                )
-            );
+            // 바보 모드 결과
+            foolButton.addActionListener(e -> {
 
-            result.addActionListener(e ->
+                panel.reset();
+
                 panel.showRoundResult(
-                    "CITIZEN",
+                    Protocol.CITIZEN,
                     "테스트B",
                     "사과",
-                    "테스트A:+1,테스트B:+0,테스트C:+1"
-                )
-            );
+                    "테스트A:+1,테스트B:+0,테스트C:+1",
+                    "배",
+                    ""
+                );
+            });
 
-            JPanel controls = new JPanel(
-                new FlowLayout()
-            );
+            // 재투표 동점으로 무효
+            voidButton.addActionListener(e -> {
 
-            controls.add(reveal);
-            controls.add(guess);
-            controls.add(result);
+                panel.reset();
+
+                panel.showRoundResult(
+                    Protocol.VOID,
+                    "테스트C",
+                    "사과",
+                    "테스트A:+0,테스트B:+0,"
+                    + "테스트C:+0,테스트D:+0",
+                    "",
+                    "테스트B"
+                );
+            });
+
+            // 일반 모드 동점
+            tieButton.addActionListener(e -> {
+
+                panel.reset();
+
+                panel.showReveal(
+                    Protocol.NONE,
+                    1,
+                    Protocol.NONE,
+                    "테스트A:1,테스트B:1,테스트C:1"
+                );
+
+                panel.showRoundResult(
+                    Protocol.LIAR,
+                    "테스트B",
+                    "사과",
+                    "테스트A:+0,테스트B:+2,테스트C:+0",
+                    "",
+                    ""
+                );
+            });
+
+            // 일반 모드 무투표
+            noVoteButton.addActionListener(e -> {
+
+                panel.reset();
+
+                panel.showReveal(
+                    Protocol.NONE,
+                    0,
+                    Protocol.NONE,
+                    "테스트A:0,테스트B:0,테스트C:0"
+                );
+
+                panel.showRoundResult(
+                    Protocol.LIAR,
+                    "테스트B",
+                    "사과",
+                    "테스트A:+0,테스트B:+2,테스트C:+0",
+                    "",
+                    ""
+                );
+            });
+
+            // 스파이 적발 결과
+            spyButton.addActionListener(e -> {
+
+                panel.reset();
+
+                panel.showRoundResult(
+                    Protocol.SPY,
+                    "테스트C",
+                    "사과",
+                    "테스트A:+1,테스트B:+0,"
+                    + "테스트C:+1,테스트D:+1",
+                    "",
+                    "테스트B"
+                );
+            });
+
+            JPanel controls =
+                new JPanel(new FlowLayout());
+
+            controls.add(foolButton);
+            controls.add(voidButton);
+            controls.add(tieButton);
+            controls.add(noVoteButton);
+            controls.add(spyButton);
 
             frame.setLayout(new BorderLayout());
 
             frame.add(panel, BorderLayout.CENTER);
             frame.add(controls, BorderLayout.SOUTH);
 
-            frame.setSize(850, 550);
+            frame.setSize(900, 600);
             frame.setLocationRelativeTo(null);
 
             frame.setDefaultCloseOperation(
@@ -445,7 +670,7 @@ public class RoundOutcomePanel extends JPanel {
 
             frame.setVisible(true);
 
-            reveal.doClick();
+            foolButton.doClick();
         });
     }
 }

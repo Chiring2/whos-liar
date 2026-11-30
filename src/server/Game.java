@@ -12,7 +12,7 @@ import java.util.function.BooleanSupplier;
 import common.Protocol;
 
 /*
- * 게임 한 판의 진행 흐름 (3주차, 조현규)
+ * 게임 한 판의 진행 흐름 (3주차, 조현규 / 4주차 바보·스파이 모드 추가)
  *
  * 방 하나에 Game 하나. 카운트다운이 끝나면 Game.start(room)으로 만들고, 게임 진행은 별도 스레드(run)가 맡는다.
  *   라운드 반복: /ROUND → 카드 선택 → 차례대로 발언 → 자유 채팅 → 투표 → 정체 공개 → (라이어 지목 시) 정답 기회 → 결과
@@ -23,7 +23,13 @@ import common.Protocol;
  *   - 클라이언트 스레드(ClientHandler): /CARD_PICK, /SPEAK, /VOTE, /GUESS를 받으면 onXxx()를 불러 값을 기록하고 깨운다 (notifyAll).
  *   두 쪽이 같은 값을 읽고 쓰므로 게임 상태는 모두 이 객체의 잠금(synchronized) 안에서만 다룬다.
  *
- * 판정(제시어·라이어 고르기, 투표 집계, 정답 비교, 점수 계산)은 예린 GameRules가 맡고, 여기서는 불러서 쓴다.
+ * 판정(제시어·라이어·스파이 고르기, 투표 집계, 정답 비교, 점수 계산)은 예린 GameRules가 맡고, 여기서는 불러서 쓴다.
+ * (4주차: 임시로 쓰던 ModeRules를 GameRules로 합치고 삭제, 최예린)
+ *
+ * 게임 모드 (4주차, 방을 만들 때 정한 Room.getMode())
+ *   NORMAL: 3주차 그대로. 동점·무투표면 라이어 승리
+ *   FOOL  : 라이어도 /ROLE|CITIZEN|다른단어 를 받아 자기가 라이어인 걸 모른다. 결과에 받은 단어를 공개
+ *   SPY   : 4명 이상. 스파이(/ROLE|SPY|제시어) 1명 추가. 동점이면 자유 채팅 → 동점자 재투표 → 또 동점이면 무효
  * 방 상태 변경(대기 중 ↔ 게임 중)은 예린 Room.startGame()/endGame()이 맡는다.
  */
 public class Game implements Runnable {
@@ -38,6 +44,7 @@ public class Game implements Runnable {
     public static final int RESULT_SECONDS = 3;     // 라운드 결과 화면을 보여 주는 시간
 
     public static final int MIN_PLAYERS = 3;        // 이보다 적어지면 게임 종료 (퇴장 규칙)
+    public static final int SPY_MIN_PLAYERS = 4;    // 스파이 모드는 4명 이상 (4주차 회의)
 
     // 방 → 진행 중인 게임. ClientHandler가 자기 방의 게임을 찾을 때 쓴다 (Countdown과 같은 방식)
     private static final ConcurrentHashMap<Room, Game> games = new ConcurrentHashMap<>();
@@ -45,10 +52,13 @@ public class Game implements Runnable {
     private final Room room;
     private final GameRules rules = new GameRules();   // [예린 GameRules]
     private final int totalRounds;
+    private final String mode;                         // NORMAL / FOOL / SPY
+    private final int minPlayers;                      // 이 모드의 최소 인원
 
     // ----- 게임 전체 -----
     private final List<Player> players;                       // 참가자 (입장 순서). 나간 사람은 빠진다
     private final Map<Player, Integer> scores = new HashMap<>(); // 누적 점수
+    private final Map<Player, Integer> liarWinRounds = new HashMap<>(); // 라이어로 이긴 라운드 수 (전적 저장용, 4주차 최예린)
     private GamePhase phase = GamePhase.ROUND_START;
     private boolean ended = false;                             // 게임이 끝났거나 중단됨
     private int round = 0;
@@ -66,11 +76,19 @@ public class Game implements Runnable {
     private boolean spoken;                                     // 지금 차례인 사람이 발언했는지
     private final Map<Player, Player> votes = new LinkedHashMap<>();  // 투표한 사람 → 지목한 사람
     private String guess;                                       // 라이어가 쓴 정답 (안 썼으면 null)
+    private String liarWord;                                    // 바보 모드: 라이어가 받은 다른 단어
+    private int spyCard;                                        // 스파이 카드 번호 (스파이 모드가 아니면 0)
+    private Player spy;                                         // 스파이 카드를 고른 사람
+    private String spyName;                                     // 결과 공개용. 스파이가 나가도 남겨 둔다
+    private List<Player> candidates;                            // 재투표 후보 (null이면 전원이 후보)
+    private int lastMaxVotes;                                   // 마지막 투표의 최다 득표수 (/REVEAL에 씀)
 
-    private Game(Room room, List<Player> players, int totalRounds) {
+    private Game(Room room, List<Player> players, int totalRounds, String mode) {
         this.room = room;
         this.players = new ArrayList<>(players);
         this.totalRounds = totalRounds;
+        this.mode = mode;
+        this.minPlayers = minPlayers(mode);
         for (Player p : this.players) {
             scores.put(p, 0);
         }
@@ -85,8 +103,9 @@ public class Game implements Runnable {
     public static boolean start(Room room) {
         // [가정] 예린 Room.getPlayers(): 참가자 목록의 복사본 (입장 순서)
         List<Player> now = room.getPlayers();
-        if (now.size() < MIN_PLAYERS) {
-            ClientHandler.broadcastSystem(room, MIN_PLAYERS + "명 이상이어야 게임을 시작할 수 있습니다.");
+        int min = minPlayers(room.getMode());
+        if (now.size() < min) {
+            ClientHandler.broadcastSystem(room, min + "명 이상이어야 게임을 시작할 수 있습니다.");
             return false;
         }
         // [예린 Room] startGame(): 방 상태를 게임 중(PLAY)으로. 이미 게임 중이면 false (시작 중복 방지)
@@ -94,14 +113,19 @@ public class Game implements Runnable {
             return false;
         }
         // [가정] 예린 Room.getRounds(): 방 만들 때 정한 총 라운드 수
-        Game game = new Game(room, now, room.getRounds());
+        Game game = new Game(room, now, room.getRounds(), room.getMode());
         games.put(room, game);
 
         Thread th = new Thread(game, "Game-" + room.getId());
         th.setDaemon(true);
         th.start();
-        Server.log(room.getId() + "번 방 게임 시작 (" + now.size() + "명, " + game.totalRounds + "라운드)");
+        Server.log(room.getId() + "번 방 게임 시작 (" + game.mode + ", " + now.size() + "명, " + game.totalRounds + "라운드)");
         return true;
+    }
+
+    // 모드별 최소 인원. 게임 시작 검사(ClientHandler)와 퇴장 규칙에서 같이 쓴다
+    public static int minPlayers(String mode) {
+        return Protocol.MODE_SPY.equals(mode) ? SPY_MIN_PLAYERS : MIN_PLAYERS;
     }
 
     // 이 방에서 진행 중인 게임. 없으면 null
@@ -124,7 +148,7 @@ public class Game implements Runnable {
                 }
                 playRound(r);
             }
-            finishGame();
+            finishGame(true);
         } catch (InterruptedException e) {
             // 서버 종료 등으로 스레드가 중단된 경우
         } catch (RuntimeException e) {
@@ -142,12 +166,19 @@ public class Game implements Runnable {
             round = r;
             resetRound();
             phase = GamePhase.ROUND_START;
-            // [예린 GameRules] pickWord(): {카테고리, 제시어}
-            String[] w = rules.pickWord();
-            category = w[0];
-            word = w[1];
-            // [예린 GameRules] assignLiar(카드 수): 라이어 카드 번호 (1 ~ 카드 수)
-            liarCard = rules.assignLiar(players.size());
+            if (isFool()) {
+                // 바보 모드: 라이어는 같은 카테고리의 다른 단어를 시민인 것처럼 받는다
+                // [예린 GameRules] pickWordPair(): {카테고리, 시민 단어, 라이어 단어}
+                String[] w = rules.pickWordPair();
+                category = w[0];
+                word = w[1];
+                liarWord = w[2];
+            } else {
+                // [예린 GameRules] pickWord(): {카테고리, 제시어}
+                String[] w = rules.pickWord();
+                category = w[0];
+                word = w[1];
+            }
             room.broadcast(Protocol.make(Protocol.ROUND, String.valueOf(round), String.valueOf(totalRounds), scoreString(false)));
         }
 
@@ -155,6 +186,11 @@ public class Game implements Runnable {
         synchronized (this) {
             phase = GamePhase.CARD;
             cardCount = players.size();
+            // 라이어·스파이 카드는 카드 수가 정해진 뒤에 고른다 (라운드 시작과 카드 선택 사이에 누가 나가도 없는 카드가 뽑히지 않게)
+            // [예린 GameRules] assignLiar(카드 수): 라이어 카드 번호 (1 ~ 카드 수)
+            liarCard = rules.assignLiar(cardCount);
+            // [예린 GameRules] assignSpy(카드 수, 라이어 카드): 라이어와 겹치지 않는 스파이 카드 번호
+            spyCard = isSpyMode() ? rules.assignSpy(cardCount, liarCard) : 0;
             room.broadcast(Protocol.make(Protocol.CARD_START, String.valueOf(cardCount), String.valueOf(CARD_SECONDS)));
         }
         waitUntil(() -> pickedCard.size() >= players.size(), CARD_SECONDS);
@@ -167,6 +203,7 @@ public class Game implements Runnable {
                 // 라이어 카드를 고를 사람이 나가서 남은 경우 → 라이어가 나간 것과 같이 처리
                 liarLeft = true;
             }
+            // 스파이 카드가 남은 경우(고를 사람이 나감)는 이번 라운드를 스파이 없이 진행한다
         }
         if (checkLiarLeft()) {
             return;
@@ -195,45 +232,71 @@ public class Game implements Runnable {
             }
         }
 
-        // ----- 4. 자유 채팅 (이 단계에서만 /CHAT 허용) -----
-        synchronized (this) {
-            phase = GamePhase.FREE_CHAT;
-            room.broadcast(Protocol.make(Protocol.FREE_CHAT, String.valueOf(FREE_CHAT_SECONDS)));
-        }
-        waitUntil(() -> false, FREE_CHAT_SECONDS);   // 정해진 시간 동안 그대로 둔다
+        // ----- 4. 자유 채팅 -----
+        runFreeChat();
         if (isEnded() || checkLiarLeft()) {
             return;
         }
 
-        // ----- 5. 투표 -----
-        synchronized (this) {
-            phase = GamePhase.VOTE;
-            room.broadcast(Protocol.make(Protocol.VOTE_START, String.valueOf(VOTE_SECONDS), "ANON"));
-            sendVoteStatus();
-        }
-        waitUntil(() -> votes.size() >= players.size(), VOTE_SECONDS);
+        // ----- 5. 투표 (전원이 후보) -----
+        runVote(null);
         if (isEnded() || checkLiarLeft()) {
             return;
         }
+        List<String> top = closeVote();
 
-        // ----- 6. 투표 결과(사람별 득표수)와 정체 공개 -----
+        // ----- 5-1. 스파이 모드 동점: 자유 채팅 한 번 더 → 동점자만 재투표 → 또 동점이면 무효 (4주차 회의) -----
+        if (isSpyMode() && top.size() != 1) {
+            ClientHandler.broadcastSystem(room, "동점이라 자유 채팅 후 동점자끼리 다시 투표합니다.");
+            waitUntil(() -> false, REVEAL_SECONDS);   // 득표수를 볼 시간
+            if (isEnded() || checkLiarLeft()) {
+                return;
+            }
+            runFreeChat();
+            if (isEnded() || checkLiarLeft()) {
+                return;
+            }
+            List<Player> tied = new ArrayList<>();
+            synchronized (this) {
+                for (String name : top) {
+                    Player p = findPlayer(name);
+                    if (p != null) {
+                        tied.add(p);   // 자유 채팅 중에 나간 동점자는 후보에서 뺀다
+                    }
+                }
+            }
+            if (tied.size() >= 2) {
+                runVote(tied);
+                if (isEnded() || checkLiarLeft()) {
+                    return;
+                }
+                top = closeVote();
+            } else {
+                top = new ArrayList<>();   // 남은 동점자가 1명이면 그 사람이 지목, 0명이면 무효
+                for (Player p : tied) {
+                    top.add(p.getNickname());
+                }
+            }
+            if (top.size() != 1) {
+                ClientHandler.broadcastSystem(room, "재투표도 동점이라 이번 라운드는 무효입니다.");
+                finishRound(Protocol.VOID, false);
+                waitUntil(() -> false, RESULT_SECONDS);
+                return;
+            }
+        }
+
+        // ----- 6. 정체 공개 -----
         Player accused;
         synchronized (this) {
             phase = GamePhase.REVEAL;
-            Map<String, Integer> counts = countVotes();
-            // 투표가 끝나면 누가 몇 표 받았는지 전원에게 보여 준다 (3주차 회의 규칙). 누가 누구에게 투표했는지는 보내지 않는다
-            room.broadcast(Protocol.make(Protocol.VOTE_RESULT, joinCounts(counts)));
-
-            // [예린 GameRules] tallyVotes(투표한 사람 → 지목한 사람): 최다 득표자 닉네임, 동점·무투표면 NONE
-            String top = rules.tallyVotes(voteNames());
-            accused = findPlayer(top);
+            accused = (top.size() == 1) ? findPlayer(top.get(0)) : null;
             if (accused == null) {
-                int max = counts.isEmpty() ? 0 : Collections.max(counts.values());
-                room.broadcast(Protocol.make(Protocol.REVEAL, Protocol.NONE, String.valueOf(max), Protocol.NONE));
+                // 일반·바보 모드의 동점·무투표 (스파이 모드는 위에서 처리해서 여기 오지 않는다)
+                room.broadcast(Protocol.make(Protocol.REVEAL, Protocol.NONE, String.valueOf(lastMaxVotes), Protocol.NONE));
+                ClientHandler.broadcastSystem(room, "동점이라 라이어를 찾지 못했습니다 (라이어 승리)");
             } else {
-                String identity = (accused == liar) ? Protocol.LIAR : Protocol.CITIZEN;
-                room.broadcast(Protocol.make(Protocol.REVEAL, accused.getNickname(),
-                        String.valueOf(counts.getOrDefault(accused.getNickname(), 0)), identity));
+                String identity = (accused == liar) ? Protocol.LIAR : (accused == spy) ? Protocol.SPY : Protocol.CITIZEN;
+                room.broadcast(Protocol.make(Protocol.REVEAL, accused.getNickname(), String.valueOf(lastMaxVotes), identity));
             }
         }
         waitUntil(() -> false, REVEAL_SECONDS);
@@ -241,11 +304,14 @@ public class Game implements Runnable {
             return;
         }
 
-        // ----- 7. 승패 판정: 라이어가 지목되면 정답 기회, 아니면 라이어 승리 -----
-        boolean liarWins;
-        if (accused != null && accused == liar) {
+        // ----- 7. 승패 판정 -----
+        // 라이어가 지목되면 정답 기회. 스파이가 지목되면 (스파이 공개 다음) 라이어 공개 → 정답 기회. 그 밖에는 라이어 승리
+        String result;
+        boolean liarGuessed = false;
+        if (accused != null && (accused == liar || accused == spy)) {
             synchronized (this) {
                 phase = GamePhase.GUESS;
+                // GUESS_START에 라이어 닉네임이 들어 있어서 스파이가 지목된 경우 이 메시지가 라이어 공개 역할도 한다
                 room.broadcast(Protocol.make(Protocol.GUESS_START, liar.getNickname(), String.valueOf(GUESS_SECONDS)));
             }
             waitUntil(() -> guess != null, GUESS_SECONDS);
@@ -254,19 +320,91 @@ public class Game implements Runnable {
             }
             synchronized (this) {
                 // [예린 GameRules] checkGuess(정답, 제시어): 공백·대소문자를 무시하고 비교. 시간 초과(null)는 오답
-                liarWins = guess != null && rules.checkGuess(guess, word);
+                // 바보 모드도 시민 단어(word)가 정답이다
+                liarGuessed = guess != null && rules.checkGuess(guess, word);
+            }
+            if (accused == spy) {
+                result = Protocol.SPY;   // 스파이 적발: 라이어 정답 여부는 점수에만 반영
+            } else {
+                result = liarGuessed ? Protocol.LIAR : Protocol.CITIZEN;
             }
         } else {
-            liarWins = true;   // 동점(NONE)이거나 시민이 지목되면 라이어 승리
+            result = Protocol.LIAR;   // 동점(일반·바보)이거나 시민이 지목되면 라이어 승리
         }
 
         // ----- 8. 라운드 결과 -----
-        finishRound(liarWins);
+        finishRound(result, liarGuessed);
         waitUntil(() -> false, RESULT_SECONDS);
     }
 
-    // 라운드 결과 계산과 전송
-    private synchronized void finishRound(boolean liarWins) {
+    // 자유 채팅 (이 단계에서만 /CHAT 허용). 정해진 시간 동안 그대로 둔다
+    private void runFreeChat() throws InterruptedException {
+        synchronized (this) {
+            phase = GamePhase.FREE_CHAT;
+            room.broadcast(Protocol.make(Protocol.FREE_CHAT, String.valueOf(FREE_CHAT_SECONDS)));
+        }
+        waitUntil(() -> false, FREE_CHAT_SECONDS);
+    }
+
+    /*
+     * 투표 받기. candidates가 null이면 전원이 후보, 아니면 재투표(그 사람들만 후보).
+     * 투표는 재투표 때도 남아 있는 사람 전원이 한다.
+     */
+    private void runVote(List<Player> candidateList) throws InterruptedException {
+        synchronized (this) {
+            phase = GamePhase.VOTE;
+            votes.clear();
+            candidates = candidateList;
+            if (candidates == null) {
+                room.broadcast(Protocol.make(Protocol.VOTE_START, String.valueOf(VOTE_SECONDS), "ANON"));
+            } else {
+                List<String> names = new ArrayList<>();
+                for (Player p : candidates) {
+                    names.add(p.getNickname());
+                }
+                room.broadcast(Protocol.make(Protocol.VOTE_START, String.valueOf(VOTE_SECONDS), "ANON",
+                        String.join(Protocol.LIST_SEP, names)));
+            }
+            sendVoteStatus();
+        }
+        waitUntil(() -> votes.size() >= players.size(), VOTE_SECONDS);
+    }
+
+    /*
+     * 투표를 마감하고 사람별 득표수(/VOTE_RESULT)를 보낸 뒤 최다 득표자 목록을 돌려준다.
+     * 한 명이면 지목, 비어 있거나 두 명 이상이면 동점.
+     *   일반·바보: 예린 tallyVotes() 그대로 (동점·무투표 → NONE → 빈 목록)
+     *   스파이: 동점자를 알아야 재투표를 하므로 동점자 목록 (무투표면 후보 전원)
+     */
+    private synchronized List<String> closeVote() {
+        phase = GamePhase.REVEAL;
+        List<String> candidateNames = new ArrayList<>();
+        for (Player p : (candidates == null) ? players : candidates) {
+            if (players.contains(p)) {
+                candidateNames.add(p.getNickname());   // 투표 중에 나간 후보는 뺀다
+            }
+        }
+        Map<String, Integer> counts = countVotes(candidateNames);
+        // 투표가 끝나면 누가 몇 표 받았는지 전원에게 보여 준다 (3주차 회의 규칙). 누가 누구에게 투표했는지는 보내지 않는다
+        room.broadcast(Protocol.make(Protocol.VOTE_RESULT, joinCounts(counts)));
+        lastMaxVotes = counts.isEmpty() ? 0 : Collections.max(counts.values());
+
+        List<String> top = new ArrayList<>();
+        if (isSpyMode()) {
+            // [예린 GameRules] tallyVotes(후보, 투표): 최다 득표자 목록 (무투표면 후보 전원)
+            top.addAll(rules.tallyVotes(candidateNames, voteNames()));
+        } else {
+            // [예린 GameRules] tallyVotes(투표한 사람 → 지목한 사람): 최다 득표자 닉네임, 동점·무투표면 NONE
+            String t = rules.tallyVotes(voteNames());
+            if (!t.equals(Protocol.NONE)) {
+                top.add(t);
+            }
+        }
+        return top;
+    }
+
+    // 라운드 결과 계산과 전송. result: LIAR / CITIZEN / SPY(스파이 적발) / VOID
+    private synchronized void finishRound(String result, boolean liarGuessed) {
         phase = GamePhase.RESULT;
         List<String> names = new ArrayList<>();
         for (Player p : players) {
@@ -274,8 +412,18 @@ public class Game implements Runnable {
         }
         String liarName = (liar == null) ? Protocol.NONE : liar.getNickname();
 
-        // [예린 GameRules] calcScores(참가자, 라이어, 라이어 승리 여부): 닉네임 → 이번 라운드 점수 (시민 승리 시 시민 +1, 라이어 승리 시 라이어 +2)
-        Map<String, Integer> delta = rules.calcScores(names, liarName, liarWins);
+        Map<String, Integer> delta;
+        if (isSpyMode()) {
+            // [예린 GameRules] calcScores(참가자, 라이어, 스파이, 결과, 라이어 정답 여부): 스파이 모드 점수 표
+            delta = rules.calcScores(names, liarName, spyName, result, liarGuessed);
+        } else {
+            // [예린 GameRules] calcScores(참가자, 라이어, 라이어 승리 여부): 닉네임 → 이번 라운드 점수 (시민 승리 시 시민 +1, 라이어 승리 시 라이어 +2)
+            delta = rules.calcScores(names, liarName, result.equals(Protocol.LIAR));
+        }
+
+        if (result.equals(Protocol.LIAR) && liar != null && players.contains(liar)) {
+            liarWinRounds.merge(liar, 1, Integer::sum);
+        }
 
         List<String> parts = new ArrayList<>();
         for (Player p : players) {
@@ -283,14 +431,37 @@ public class Game implements Runnable {
             scores.put(p, scores.get(p) + d);
             parts.add(p.getNickname() + Protocol.SCORE_SEP + "+" + d);
         }
-        String winner = liarWins ? Protocol.LIAR : Protocol.CITIZEN;
-        room.broadcast(Protocol.make(Protocol.ROUND_RESULT, winner, liarName, word,
-                String.join(Protocol.LIST_SEP, parts)));
-        Server.log(room.getId() + "번 방 " + round + "라운드 결과: " + winner + " 승리 (라이어 " + liarName + ")");
+        // 끝 두 칸(4주차): 바보 모드면 라이어가 받은 단어, 스파이 모드면 스파이. 해당 모드가 아니면 빈 값
+        String shownLiarWord = (isFool() && liarWord != null) ? liarWord : "";
+        String shownSpy = (isSpyMode() && spyName != null) ? spyName : "";
+        room.broadcast(Protocol.make(Protocol.ROUND_RESULT, result, liarName, word,
+                String.join(Protocol.LIST_SEP, parts), shownLiarWord, shownSpy));
+        // 결과 화면이 새 칸을 아직 안 읽어도 내용을 알 수 있게 채팅 기록에도 남긴다
+        if (!shownLiarWord.isEmpty() && liar != null) {
+            ClientHandler.broadcastSystem(room, "라이어는 " + liarName + "였고 받은 단어는 " + shownLiarWord + "였습니다.");
+        }
+        if (!shownSpy.isEmpty()) {
+            ClientHandler.broadcastSystem(room, "스파이는 " + shownSpy + "였습니다.");
+        }
+        Server.log(room.getId() + "번 방 " + round + "라운드 결과: " + result + " (라이어 " + liarName
+                + (shownSpy.isEmpty() ? "" : ", 스파이 " + shownSpy) + ")");
     }
 
     // 게임 종료: 최종 순위 전송 후 방을 대기 상태로 돌린다. 여러 번 불려도 한 번만 실행
     private void finishGame() {
+        finishGame(false);
+    }
+
+    /*
+     * completed: 마지막 라운드까지 다 마쳤는지. 이때만 전적을 저장한다 (4주차, 최예린)
+     * 인원 부족·오류로 중간에 끝난 게임은 승패를 가릴 수 없어서 세지 않는다.
+     */
+    private void finishGame(boolean completed) {
+        List<String> finalNames = new ArrayList<>();
+        Map<String, Integer> finalScores = new LinkedHashMap<>();
+        Map<String, Integer> liarWins = new HashMap<>();
+        List<String> winners = null;
+        AccountManager accounts = null;
         synchronized (this) {
             if (phase == GamePhase.OVER) {
                 return;
@@ -299,6 +470,20 @@ public class Game implements Runnable {
             ended = true;
             notifyAll();
             room.broadcast(Protocol.make(Protocol.GAME_OVER, scoreString(true)));
+            if (completed && !players.isEmpty()) {
+                for (Player p : players) {
+                    finalNames.add(p.getNickname());
+                    finalScores.put(p.getNickname(), scores.get(p));
+                    liarWins.put(p.getNickname(), liarWinRounds.getOrDefault(p, 0));
+                }
+                // [예린 GameRules] gameWinners(최종 점수): 1등 목록 (공동 1등 포함, 최고 점수 0이면 없음)
+                winners = rules.gameWinners(finalScores);
+                accounts = players.get(0).getHandler().getServer().getAccountManager();
+            }
+        }
+        // 파일 쓰기는 게임 잠금 밖에서: 저장하는 동안 이 방 클라이언트의 요청이 기다리지 않게
+        if (accounts != null) {
+            accounts.recordGame(finalNames, winners, liarWins);
         }
         games.remove(room, this);
         // [예린 Room] endGame(): 방 상태를 대기 중(WAIT)으로
@@ -373,6 +558,9 @@ public class Game implements Runnable {
         if (target == p) {
             return "자기 자신에게는 투표할 수 없습니다";
         }
+        if (candidates != null && !candidates.contains(target)) {
+            return "재투표 후보가 아닙니다";
+        }
         votes.put(p, target);
         sendVoteStatus();
         notifyAll();
@@ -402,8 +590,9 @@ public class Game implements Runnable {
     /*
      * 게임 중에 누가 나갔을 때 (나가기 버튼·연결 끊김 모두 ClientHandler.leaveCurrentRoom()에서 부름)
      * 퇴장 규칙 (3주차 회의)
-     *   - 남은 인원이 3명 미만이면 게임 종료
+     *   - 남은 인원이 최소 인원(일반·바보 3명, 스파이 4명) 미만이면 게임 종료
      *   - 라이어가 나가면 그 라운드는 시민 승리
+     *   - 스파이가 나가도 인원이 충분하면 계속 진행 (4주차 회의). 정체가 드러나지 않게 따로 알리지 않는다
      */
     public void onPlayerLeft(Player p) {
         boolean endNow = false;
@@ -412,12 +601,13 @@ public class Game implements Runnable {
                 return;
             }
             scores.remove(p);
+            liarWinRounds.remove(p);
             // 나간 사람의 투표와, 나간 사람을 지목한 투표는 지운다 (지목한 사람은 다시 투표)
             votes.remove(p);
             votes.values().removeIf(target -> target == p);
 
-            if (players.size() < MIN_PLAYERS) {
-                ClientHandler.broadcastSystem(room, "남은 인원이 " + MIN_PLAYERS + "명 미만이라 게임을 종료합니다.");
+            if (players.size() < minPlayers) {
+                ClientHandler.broadcastSystem(room, "남은 인원이 " + minPlayers + "명 미만이라 게임을 종료합니다.");
                 endNow = true;
             } else if (p == liar && phase != GamePhase.RESULT) {
                 liarLeft = true;
@@ -458,7 +648,7 @@ public class Game implements Runnable {
             ClientHandler.broadcastSystem(room, "라이어가 나가서 이번 라운드는 시민 승리입니다.");
             liarLeft = false;   // 처리 끝. 그대로 두면 아래 결과 화면 대기가 바로 끝나 버린다
         }
-        finishRound(false);
+        finishRound(Protocol.CITIZEN, false);
         waitUntil(() -> false, RESULT_SECONDS);
         return true;
     }
@@ -474,6 +664,20 @@ public class Game implements Runnable {
         spoken = false;
         votes.clear();
         guess = null;
+        liarWord = null;
+        spyCard = 0;
+        spy = null;
+        spyName = null;
+        candidates = null;
+        lastMaxVotes = 0;
+    }
+
+    private boolean isFool() {
+        return Protocol.MODE_FOOL.equals(mode);
+    }
+
+    private boolean isSpyMode() {
+        return Protocol.MODE_SPY.equals(mode);
     }
 
     // 카드 배정: 현황은 방 전체에(역할 없이), 역할·단어는 본인에게만
@@ -483,7 +687,15 @@ public class Game implements Runnable {
         room.broadcast(Protocol.make(Protocol.CARD_TAKEN, String.valueOf(card), p.getNickname()));
         if (card == liarCard) {
             liar = p;
-            p.send(Protocol.make(Protocol.ROLE, Protocol.LIAR, category));   // 라이어: 카테고리만
+            if (isFool()) {
+                p.send(Protocol.make(Protocol.ROLE, Protocol.CITIZEN, liarWord));   // 바보 모드 라이어: 시민처럼 다른 단어
+            } else {
+                p.send(Protocol.make(Protocol.ROLE, Protocol.LIAR, category));      // 라이어: 카테고리만
+            }
+        } else if (card == spyCard) {
+            spy = p;
+            spyName = p.getNickname();
+            p.send(Protocol.make(Protocol.ROLE, Protocol.SPY, word));   // 스파이: 제시어 (라이어가 누군지는 모름)
         } else {
             p.send(Protocol.make(Protocol.ROLE, Protocol.CITIZEN, word));    // 시민: 제시어
         }
@@ -517,14 +729,16 @@ public class Game implements Runnable {
         room.broadcast(Protocol.make(Protocol.VOTE_STATUS, String.valueOf(votes.size()), String.valueOf(players.size())));
     }
 
-    // 사람별 득표수 (0표인 사람 포함, 표 많은 순 → 같으면 입장 순)
-    private Map<String, Integer> countVotes() {
+    // 후보별 득표수 (0표인 후보 포함, 표 많은 순 → 같으면 입장 순)
+    private Map<String, Integer> countVotes(List<String> candidateNames) {
         Map<String, Integer> counts = new LinkedHashMap<>();
-        for (Player p : players) {
-            counts.put(p.getNickname(), 0);
+        for (String name : candidateNames) {
+            counts.put(name, 0);
         }
         for (Player target : votes.values()) {
-            counts.merge(target.getNickname(), 1, Integer::sum);
+            if (counts.containsKey(target.getNickname())) {
+                counts.merge(target.getNickname(), 1, Integer::sum);
+            }
         }
         List<Map.Entry<String, Integer>> list = new ArrayList<>(counts.entrySet());
         list.sort((a, b) -> b.getValue() - a.getValue());   // 정렬이 안정적이라 같은 표는 입장 순서 유지

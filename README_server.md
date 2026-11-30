@@ -109,52 +109,30 @@ src/test/AccountManagerTest.java AccountManager 단독 테스트
 - 클라이언트: 서버가 `/ERROR`를 보내도 로그인 후에는 연결을 끊지 않고 안내창만 띄운다 (`MainFrame`)
 - 클라이언트: 로그인 화면에서 서버 주소(IP)를 입력할 수 있다. 같은 컴퓨터면 `localhost` 그대로 두면 된다
 
-## 게임 규칙·데이터와 로비 자동 갱신 (3주차, 최예린)
+## 4주차: 바보·스파이 판정, 전적 저장, 부하 테스트 (최예린)
 
-```
-src/server/GameRules.java     제시어·라이어 고르기, 투표 집계, 정답 판정, 점수 계산 (Game이 불러서 씀)
-src/server/words.txt          제시어 목록 (카테고리 7개, 단어 84개). "카테고리: 단어, 단어" 형식
-src/server/Room.java          startGame()/endGame()/getPlayers()/getRounds() 추가
-src/server/Server.java        roomListChanged(): 로비 방 목록 자동 갱신
-src/test/GameRulesTest.java   판정 함수 단독 테스트 (29개)
-src/test/GameFlowTest.java    서버를 띄우고 3명이 2라운드를 끝까지 하는 통합 테스트 (29개, 약 40초)
-```
+판정 (`GameRules`) — 조현규 임시 `ModeRules`를 합치고 `ModeRules.java`는 삭제, `Game`이 부르는 곳을 `GameRules`로 바꿈
 
-- **방 상태:** `startGame()`은 대기 중일 때만 게임 중으로 바꾸고 true (이미 게임 중이면 false라서 시작이 두 번 되지 않음). 게임 중에는 `join()`이 "게임 중인 방입니다"로 거부. `endGame()`으로 대기 중으로 돌아오면 다시 입장 가능
-- **제시어:** `pickWord()`는 같은 게임에서 이미 나온 단어를 다시 고르지 않는다. 단어를 다 쓰면 처음부터 다시
-- **제시어 파일 위치:** ① 클래스 경로의 `server/words.txt` (IntelliJ는 src 안의 txt를 자동으로 복사) ② 실행 폴더의 `src/server/words.txt` ③ 실행 폴더의 `words.txt` ④ 모두 없으면 코드 안 기본 단어 15개. 서버 로그에 몇 개 불러왔는지 찍힌다
-- **투표 집계:** 최다 득표자. 1등이 동점이거나 아무도 투표 안 하면 `NONE`. 투표 안 한 사람은 세지 않는다
-- **정답 판정:** 띄어쓰기·영어 대소문자 무시 (`김치 찌개` = `김치찌개`). 시간 초과(null)·빈 답은 오답
-- **점수:** 시민 승리 → 시민 각 +1, 라이어 승리 → 라이어 +2. 라이어가 나가서 없으면 남은 사람 모두 시민
-- **로비 자동 갱신:** 방 생성·입장·퇴장·게임 시작/종료·방 삭제 때 로비에 있는 사람(로그인했고 방에 없는 사람)에게 `/ROOM_LIST`. 전송은 전용 스레드 하나가 하고(방을 잠근 채 다른 방 목록을 읽다 멈추는 일 방지), 짧은 시간에 여러 번 바뀌면 한 번으로 합친다
-- 역할 전송(`/ROLE`)은 Game(조현규)이 카드를 고른 본인에게만 보낸다. GameFlowTest 3-7/4-7에서 라이어가 결과 전까지 어떤 메시지로도 제시어를 받지 않는 것을 확인
+| 함수 | 하는 일 |
+| --- | --- |
+| `pickWordPair()` | 바보 모드: 같은 카테고리에서 `{카테고리, 시민 단어, 라이어 단어}`. 정답·중복 방지는 시민 단어 기준 |
+| `assignSpy(카드 수, 라이어 카드)` | 라이어와 겹치지 않는 스파이 카드 번호 |
+| `tallyVotes(후보, 투표)` | 스파이 모드: 최다 득표자 목록 (2명 이상이면 동점, 무투표면 후보 전원) |
+| `calcScores(참가자, 라이어, 스파이, 결과, 라이어정답)` | 스파이 모드 점수 표 (LIAR / CITIZEN / SPY / VOID). 기존 3인자 버전은 그대로 |
+| `gameWinners(최종 점수)` | 게임 1등 목록 (공동 1등 포함, 최고 점수 0이면 없음) |
 
-테스트 실행 (다른 서버를 끈 상태에서): `java -cp out test.GameRulesTest`, `java -cp out test.GameFlowTest`
+전적 저장 (`Account`, `AccountManager.recordGame()`, `getRecord()`)
+- 계정마다 **게임 수 / 승리 수(게임 1등, 공동 포함) / 라이어 승리 수(라이어로 이긴 라운드 수)**
+- 마지막 라운드까지 끝난 게임만 센다. 중간에 나간 사람과 인원 부족으로 중단된 게임은 세지 않는다
+- 게임이 끝날 때마다 `accounts.txt` 전체를 임시 파일에 쓰고 바꿔치기한다 (쓰는 중에 꺼져도 파일이 깨지지 않게)
+- 파일 한 줄: `닉네임:솔트:해시:게임수:승리수:라이어승리수`. 3주차까지의 `닉네임:솔트:해시` 줄도 그대로 읽힘 (전적 0) → **다시 가입할 필요 없음**
+- `Game.finishGame(true)`에서 저장, `AccountManager`는 `ClientHandler.getServer()`로 찾는다 (Game·ClientHandler에 연결 코드만 추가)
+- 화면은 5주차 마이페이지에서. `getRecord(닉네임)` → `{게임 수, 승리 수, 라이어 승리 수}`
 
-## 게임 종료 후 결과 화면 복귀 (3주차 테스트 후, 최예린)
+테스트
+- `java -cp out test.GameRulesTest` — 63개 (바보 제시어, 스파이 고르기, 동점자 집계, 스파이 점수 표 6줄 전체 + 나간 경우, 게임 승자)
+- `java -cp out test.AccountManagerTest` — 44개 (전적 저장·재시작 유지·3주차 파일 호환·30개 방 동시 저장)
 
-게임이 끝나자마자 방장이 시작을 누르면 최종 순위를 보던 사람까지 다음 게임으로 끌려가던 문제를 막는다.
-
-- `Room.endGame()`: 방을 대기 중으로 돌리면서 그 순간의 참가자 전원을 "결과 화면에 있는 사람"으로 기록
-- `Room.backToRoom(Player)`: `/BACK_TO_ROOM`을 받으면 그 사람을 뺀다. 방을 나간 사람(`leave`)도 빠진다
-- `Room.isEveryoneBack()`: 모두 돌아왔으면 true. 게임 종료 후 `Room.RESULT_WAIT_MILLIS`(15초)가 지나면 남은 사람도 돌아온 것으로 본다 (한 명이 자리를 비워 영영 시작 못 하는 일 방지)
-- `Room.countViewingResult()`: 아직 결과 화면에 있는 인원 수
-- 단독 테스트: `java -cp out test.RoomResultTest` (13개)
-
-**조현규 님이 붙일 것 (두 군데)**
-
-```java
-// ClientHandler 명령 분기
-case Protocol.BACK_TO_ROOM:
-    if (currentRoom != null && player != null) {
-        currentRoom.backToRoom(player);
-    }
-    break;
-
-// handleGameStart()의 synchronized (room) 안, "이미 게임 중입니다" 검사 다음
-if (!room.isEveryoneBack()) {
-    sendError("아직 결과 화면에 있는 사람이 있습니다");
-    return;
-}
-```
-
+부하 테스트 (`test.LoadServer`, `test.LoadTest`) — 결과와 실행법: `docs/loadtest/LoadTest_결과.md`
+- 방 300개(900명)까지 오류 0건, 서버 메모리 약 32MB
+- 제안(조현규 확인 필요): `new ServerSocket(PORT, 1000)` + `socket.setTcpNoDelay(true)`로 접속 747→70ms, 채팅 95% 47→6ms
