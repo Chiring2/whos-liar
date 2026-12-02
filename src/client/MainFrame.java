@@ -1010,7 +1010,7 @@ public class MainFrame extends JFrame {
                         Protocol.SPY.equals(parts[3])
                             ? "스파이 정체 공개"
                             : "정체 공개",
-                        3
+                        6
                     );
 
                 } catch (NumberFormatException e) {
@@ -1140,7 +1140,7 @@ public class MainFrame extends JFrame {
 
                 gamePanel.startPhase(
                     "라운드 결과 - " + resultText,
-                    3
+                    6
                 );
 
                 gamePanel.appendRoundLog(

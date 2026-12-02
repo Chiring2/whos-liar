@@ -132,7 +132,7 @@ public class Room {
         endGame(RESULT_WAIT_MILLIS);
     }
 
-    /** 결과 화면 대기 시간을 바꿔서 게임을 끝낸다. 테스트에서 15초를 기다리지 않으려고 따로 둠 */
+    // 테스트에서 결과 화면 대기 15초를 기다리지 않으려고 대기 시간을 받는 버전을 따로 둔다
     public synchronized void endGame(long waitMillis) {
         if (state == RoomState.PLAY) {
             state = RoomState.WAIT;
@@ -146,12 +146,12 @@ public class Room {
 
     // ===================== 결과 화면 복귀 (3주차 테스트 후 추가) =====================
 
-    /** /BACK_TO_ROOM: 최종 순위 화면에서 대기실로 돌아왔다 */
+    // /BACK_TO_ROOM: 최종 순위 화면에서 대기실로 돌아왔다
     public synchronized void backToRoom(Player p) {
         viewingResult.remove(p);
     }
 
-    /**
+    /*
      * 모두 대기실로 돌아왔는지. 방장이 게임을 시작하기 전에 확인한다.
      * 한 사람이 자리를 비워 방이 영영 시작 못 하는 일이 없도록, 정해진 시간이 지나면 남은 사람도 돌아온 것으로 본다.
      * (클라이언트도 같은 시간이 지나면 저절로 대기실로 이동한다)
@@ -163,13 +163,12 @@ public class Room {
         return viewingResult.isEmpty();
     }
 
-    /** 아직 최종 순위 화면에 있는 사람 수 (시작 거부 안내에 쓸 수 있음) */
+    // 시작 거부 안내("N명이 아직 결과 화면")에 쓰려고 둔다
     public synchronized int countViewingResult() {
         isEveryoneBack();   // 시간이 지났으면 먼저 비운 뒤 센다
         return viewingResult.size();
     }
 
-    // 로비 갱신 함수 등록 (Server.createRoom()에서 한 번)
     public void setOnListChange(Runnable r) {
         onListChange = r;
     }
@@ -200,13 +199,13 @@ public class Room {
 
     // ===================== 프로토콜 문자열 =====================
 
-    /** /ROOM_LIST 한 칸 형식: 방번호,제목,현재/최대,상태,비번여부  예) 1,같이 해요,3/6,WAIT,N */
+    // /ROOM_LIST 한 칸 형식: 방번호,제목,현재/최대,상태,비번여부  예) 1,같이 해요,3/6,WAIT,N
     public synchronized String toListString() {
         return id + "," + title + "," + players.size() + "/" + maxPlayers + ","
                 + state + "," + (password.isEmpty() ? "N" : "Y");
     }
 
-    /** /ROOM_INFO 값: 제목|최대인원|라운드|제한시간|모드|방장  예) 같이 해요|6|3|30|NORMAL|예린 */
+    // /ROOM_INFO 값: 제목|최대인원|라운드|제한시간|모드|방장  예) 같이 해요|6|3|30|NORMAL|예린
     public synchronized String getRoomInfoString() {
         String hostName = (host == null) ? "" : host.getNickname();
         return String.join(common.Protocol.SEP,
@@ -214,7 +213,7 @@ public class Room {
                 String.valueOf(turnLimit), mode, hostName);
     }
 
-    /** /PLAYERS 값: 입장 순서대로 "닉1,닉2,..." */
+    // /PLAYERS 값: 입장 순서대로 "닉1,닉2,..."
     public synchronized String getPlayersString() {
         List<String> names = new ArrayList<>();
         for (Player p : players) {

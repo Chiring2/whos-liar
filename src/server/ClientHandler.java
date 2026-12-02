@@ -39,6 +39,8 @@ public class ClientHandler implements Runnable {
     @Override
     public void run() {
         try {
+            // 짧은 메시지를 모았다가 보내지 않고 바로 보낸다 (Nagle 끄기). 채팅이 가끔 40ms쯤 늦던 원인 (4주차 예린 부하 테스트)
+            socket.setTcpNoDelay(true);
             // 입출력 모두 UTF-8 지정 (한글 깨짐 방지)
             in = new BufferedReader(new InputStreamReader(socket.getInputStream(), Protocol.ENCODING));
             out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), Protocol.ENCODING), true);
@@ -682,6 +684,11 @@ public class ClientHandler implements Runnable {
 
     public Player getPlayer() {
         return player;
+    }
+
+    // 게임이 끝날 때 Game이 전적을 저장할 AccountManager를 찾으려고 쓴다 (4주차, 최예린)
+    public Server getServer() {
+        return server;
     }
 
     public void setPlayer(Player player) {

@@ -15,6 +15,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import common.Protocol;
+import server.Game;
 import server.Server;
 
 /*
@@ -36,6 +37,7 @@ public class GameFlowTest {
     private static int pass = 0, fail = 0;
 
     public static void main(String[] args) throws Exception {
+        Game.setTestMode(true);   // 단계 시간을 짧게 (실제 시간이면 테스트가 10분 넘게 걸림)
         Server server = new Server();
         Thread st = new Thread(server::start, "test-server");
         st.setDaemon(true);

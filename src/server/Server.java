@@ -72,7 +72,8 @@ public class Server {
      */
     public void start() {
         try {
-            serverSocket = new ServerSocket(Protocol.PORT);
+            // 접속 대기 줄 50(기본) → 1000: 수백 명이 한꺼번에 접속하면 줄이 넘쳐 1~2초씩 늦어졌다 (4주차 예린 부하 테스트)
+            serverSocket = new ServerSocket(Protocol.PORT, 1000);
         } catch (IOException e) {
             // 포트 5000을 이미 다른 프로그램(또는 이미 켜진 서버)이 쓰는 경우 등
             log("서버 시작 실패 (포트 " + Protocol.PORT + "): " + e.getMessage());
