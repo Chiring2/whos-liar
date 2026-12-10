@@ -20,6 +20,7 @@ import javax.swing.table.DefaultTableModel;
 
 public class LobbyPanel extends JPanel {
 
+    private final JLabel myInfo = new JLabel();
     private final JTable roomTable;
     private final DefaultTableModel tableModel;
 
@@ -44,13 +45,19 @@ public class LobbyPanel extends JPanel {
         JButton joinNumberButton = new JButton("번호로 입장");
         JButton refreshButton = new JButton("새로고침");
 
+        JButton myPageButton = new JButton("마이페이지");
+        myPageButton.addActionListener(e -> mainFrame.showMyPage());
+        buttonPanel.add(myPageButton);
         buttonPanel.add(createButton);
         buttonPanel.add(joinButton);
         buttonPanel.add(joinNumberButton);
         buttonPanel.add(refreshButton);
 
         JPanel topPanel = new JPanel(new BorderLayout());
-        topPanel.add(titleLabel, BorderLayout.WEST);
+        JPanel titleBox = new JPanel(new GridLayout(2,1));
+        titleBox.add(titleLabel);
+        titleBox.add(myInfo);
+        topPanel.add(titleBox, BorderLayout.WEST);
         topPanel.add(buttonPanel, BorderLayout.EAST);
 
         add(topPanel, BorderLayout.NORTH);
@@ -258,6 +265,11 @@ public class LobbyPanel extends JPanel {
                 privacy
             });
         }
+    }
+
+    public void setMyInfo(String nickname, int avatar) {
+        myInfo.setText(nickname.isEmpty() ? "" : "내 정보: " + nickname);
+        myInfo.setIcon(avatar > 0 ? AvatarManager.icon(avatar, 32) : null);
     }
 
     // 로비 목록 초기화

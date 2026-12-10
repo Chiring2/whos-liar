@@ -71,6 +71,27 @@ public class Protocol {
     public static final String ROUND_RESULT = "/ROUND_RESULT";     // S→방  /ROUND_RESULT|승리팀|라이어|제시어|닉:+점수,…|라이어가받은단어|스파이 (4주차: 끝 두 칸 추가, 해당 모드가 아니면 빈 값)
     public static final String GAME_OVER = "/GAME_OVER";
 
+    // ===== 마이페이지 (5주차, 노션 초안 기준. 회의에서 이름이 바뀌면 여기만 고친다) =====
+    // C→S 요청은 로비에서만 받는다 (방·게임 중이면 /ERROR). S→C 알림은 어디에 있든 보낸다
+    public static final String RECORD_REQ = "/RECORD_REQ";            // C→S  /RECORD_REQ
+    public static final String RECORD = "/RECORD";                    // S→C  /RECORD|게임수|승리수|라이어승리수 (승률은 화면에서 계산)
+    public static final String NICK_CHANGE = "/NICK_CHANGE";          // C→S  /NICK_CHANGE|새닉네임|현재비밀번호
+    public static final String NICK_CHANGE_OK = "/NICK_CHANGE_OK";    // S→C  /NICK_CHANGE_OK|새닉네임
+    public static final String NICK_CHANGE_FAIL = "/NICK_CHANGE_FAIL";// S→C  /NICK_CHANGE_FAIL|사유
+    public static final String AVATAR = "/AVATAR";                    // C→S  /AVATAR|번호 (1~AVATAR_COUNT)
+    public static final String AVATAR_OK = "/AVATAR_OK";              // S→C  /AVATAR_OK|번호
+    public static final String FRIEND_ADD = "/FRIEND_ADD";            // C→S  /FRIEND_ADD|닉네임
+    public static final String FRIEND_ADD_OK = "/FRIEND_ADD_OK";      // S→C  /FRIEND_ADD_OK|닉네임 (요청을 보냄)
+    public static final String FRIEND_REQUEST = "/FRIEND_REQUEST";    // S→C  /FRIEND_REQUEST|보낸사람 (접속 중인 상대에게 바로 알림)
+    public static final String FRIEND_ACCEPT = "/FRIEND_ACCEPT";      // C→S  /FRIEND_ACCEPT|보낸사람
+    public static final String FRIEND_REJECT = "/FRIEND_REJECT";      // C→S  /FRIEND_REJECT|보낸사람
+    public static final String FRIEND_REMOVE = "/FRIEND_REMOVE";      // C→S  /FRIEND_REMOVE|닉네임
+    public static final String FRIEND_LIST = "/FRIEND_LIST";          // C→S  /FRIEND_LIST
+                                                                      // S→C  /FRIEND_LIST|닉:ON,닉:OFF,…|받은요청1,받은요청2,…
+    public static final String ON = "ON";
+    public static final String OFF = "OFF";
+    public static final int AVATAR_COUNT = 8;                         // 기본 프로필 그림 수 (번호만 저장)
+
     // ===== 공통 =====
     public static final String ERROR = "/ERROR";                   // S→C  /ERROR|메시지
 
