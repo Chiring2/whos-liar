@@ -31,3 +31,9 @@ test_*.txt
 test_*.txt.friends
 out/
 .idea/
+
+#이클립스
+.project
+.classpath
+.settings/
+bin/
