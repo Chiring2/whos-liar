@@ -329,7 +329,24 @@ public class RoundOutcomePanel extends JPanel {
 
         } else if (Protocol.SPY.equals(winner)) {
 
-            statusLabel.setText("스파이 적발!");
+            Integer liarPoint = findRoundScore(scoreChanges, liar);
+
+            if (liarPoint == null) {
+                statusLabel.setText(
+                    "<html><center>스파이 적발!<br>"
+                    + "라이어의 정답 여부를 확인할 수 없습니다.</center></html>"
+                );
+            } else if (liarPoint == 1) {
+                statusLabel.setText(
+                    "<html><center>스파이 적발!<br>"
+                    + "하지만 라이어가 제시어를 맞혔습니다 (라이어 +1)</center></html>"
+                );
+            } else {
+                statusLabel.setText(
+                    "<html><center>스파이 적발!<br>"
+                    + "라이어도 제시어를 맞히지 못했습니다.</center></html>"
+                );
+            }
 
         } else if (Protocol.VOID.equals(winner)) {
 
@@ -392,6 +409,38 @@ public class RoundOutcomePanel extends JPanel {
 
         revalidate();
         repaint();
+    }
+
+    // 라이어 본인의 이번 라운드 획득 점수만 확인
+    private Integer findRoundScore(String scoreChanges, String nickname) {
+
+        if (scoreChanges == null || !hasValue(nickname)) {
+            return null;
+        }
+
+        for (String entry : scoreChanges.split(",")) {
+            int separator = entry.lastIndexOf(':');
+
+            if (separator <= 0) {
+                continue;
+            }
+
+            String name = entry.substring(0, separator).trim();
+
+            if (!nickname.equals(name)) {
+                continue;
+            }
+
+            try {
+                return Integer.parseInt(
+                    entry.substring(separator + 1).trim()
+                );
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+
+        return null;
     }
 
     // 빈 문자열 및 NONE 검사
@@ -554,7 +603,10 @@ public class RoundOutcomePanel extends JPanel {
                 new JButton("무투표");
 
             JButton spyButton =
-                new JButton("스파이 적발");
+                new JButton("스파이 적발(정답)");
+
+            JButton spyWrongButton =
+                new JButton("스파이 적발(오답)");
 
             // 바보 모드 결과
             foolButton.addActionListener(e -> {
@@ -647,6 +699,22 @@ public class RoundOutcomePanel extends JPanel {
                 );
             });
 
+            // 스파이 적발 후 라이어가 정답을 맞히지 못한 경우
+            spyWrongButton.addActionListener(e -> {
+
+                panel.reset();
+
+                panel.showRoundResult(
+                    Protocol.SPY,
+                    "테스트C",
+                    "사과",
+                    "테스트A:+1,테스트B:+0,"
+                    + "테스트C:+0,테스트D:+1",
+                    "",
+                    "테스트B"
+                );
+            });
+
             JPanel controls =
                 new JPanel(new FlowLayout());
 
@@ -655,6 +723,7 @@ public class RoundOutcomePanel extends JPanel {
             controls.add(tieButton);
             controls.add(noVoteButton);
             controls.add(spyButton);
+            controls.add(spyWrongButton);
 
             frame.setLayout(new BorderLayout());
 

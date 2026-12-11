@@ -39,6 +39,8 @@ public class ClientHandler implements Runnable {
     @Override
     public void run() {
         try {
+            // 짧은 메시지를 모았다가 보내지 않고 바로 보낸다 (Nagle 끄기). 채팅이 가끔 40ms쯤 늦던 원인 (4주차 예린 부하 테스트)
+            socket.setTcpNoDelay(true);
             // 입출력 모두 UTF-8 지정 (한글 깨짐 방지)
             in = new BufferedReader(new InputStreamReader(socket.getInputStream(), Protocol.ENCODING));
             out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), Protocol.ENCODING), true);
@@ -192,6 +194,18 @@ public class ClientHandler implements Runnable {
                 break;
             }
 
+            // ----- 마이페이지 (5주차, 현규) -----
+            case Protocol.RECORD_REQ:
+            case Protocol.NICK_CHANGE:
+            case Protocol.AVATAR:
+            case Protocol.FRIEND_ADD:
+            case Protocol.FRIEND_ACCEPT:
+            case Protocol.FRIEND_REJECT:
+            case Protocol.FRIEND_REMOVE:
+            case Protocol.FRIEND_LIST:
+                handleMyPage(cmd, line);
+                break;
+
             default:
                 sendError("알 수 없는 명령입니다: " + cmd);
                 break;
@@ -262,6 +276,130 @@ public class ClientHandler implements Runnable {
 
         nickname = nick;
         send(Protocol.make(Protocol.LOGIN_OK, nick));
+        // 이걸 안 보내면 다시 로그인했을 때 클라이언트가 프로필 번호를 모른다 (5주차)
+        send(Protocol.make(Protocol.AVATAR_OK, String.valueOf(server.getAccountManager().getAvatar(nick))));
+
+        // 친구 목록과 오프라인일 때 받은 친구 요청을 보내고, 접속 중인 친구들에게 내가 접속했음을 알린다 (5주차)
+        send(server.friendListMessage(nick));
+        server.notifyFriendsOf(nick);
+    }
+
+    // ===================== 마이페이지 (5주차, 현규) =====================
+
+    /*
+     * 마이페이지 요청 처리. 데이터(전적, 닉네임, 프로필, 친구)는 AccountManager(예린)가 맡고,
+     * 여기서는 로비 확인, 결과 응답, 상대방에게 알림 보내기를 한다.
+     * 로비에서만 받는 이유: 방·게임 안에서 닉네임이 바뀌면 방 참가자 목록·점수판·투표의 이름이 어긋난다 (5주차 회의 규칙)
+     */
+    private void handleMyPage(String cmd, String line) {
+        if (currentRoom != null) {
+            sendError("마이페이지는 로비에서만 사용할 수 있습니다");
+            return;
+        }
+        AccountManager store = server.getAccountManager();
+        String[] v = Protocol.split(line, 3);
+        String arg = (v.length < 2) ? "" : v[1].trim();
+
+        switch (cmd) {
+            case Protocol.RECORD_REQ: {
+                // 승률은 화면에서 계산한다
+                int[] r = store.getRecord(nickname);
+                if (r == null) {
+                    r = new int[3];
+                }
+                send(Protocol.make(Protocol.RECORD, String.valueOf(r[0]), String.valueOf(r[1]), String.valueOf(r[2])));
+                break;
+            }
+            case Protocol.NICK_CHANGE:
+                handleNickChange(arg, v.length < 3 ? "" : v[2]);
+                break;
+            case Protocol.AVATAR: {
+                String error = store.setAvatar(nickname, arg);
+                if (error != null) {
+                    sendError(error);
+                } else {
+                    send(Protocol.make(Protocol.AVATAR_OK, String.valueOf(store.getAvatar(nickname))));
+                }
+                break;
+            }
+            case Protocol.FRIEND_ADD: {
+                String error = store.requestFriend(nickname, arg);
+                if (error != null) {
+                    sendError(error);
+                    break;
+                }
+                send(Protocol.make(Protocol.FRIEND_ADD_OK, arg));
+                if (store.areFriends(nickname, arg)) {
+                    // 상대도 나에게 요청해 둔 상태라 바로 친구가 됨 → 양쪽 목록 갱신
+                    send(server.friendListMessage(nickname));
+                    server.sendFriendList(arg);
+                } else {
+                    // 상대가 접속 중이면 바로 알림 + 받은 요청 목록 갱신. 오프라인이면 다음 로그인 때 목록으로 받는다
+                    ClientHandler target = server.findOnline(arg);
+                    if (target != null) {
+                        target.send(Protocol.make(Protocol.FRIEND_REQUEST, nickname));
+                        server.sendFriendList(arg);
+                    }
+                }
+                Server.log(nickname + " → " + arg + " 친구 요청");
+                break;
+            }
+            case Protocol.FRIEND_ACCEPT:
+            case Protocol.FRIEND_REJECT:
+            case Protocol.FRIEND_REMOVE: {
+                String error;
+                if (cmd.equals(Protocol.FRIEND_ACCEPT)) {
+                    error = store.acceptFriend(nickname, arg);
+                } else if (cmd.equals(Protocol.FRIEND_REJECT)) {
+                    error = store.rejectFriend(nickname, arg);
+                } else {
+                    error = store.removeFriend(nickname, arg);
+                }
+                if (error != null) {
+                    sendError(error);
+                    break;
+                }
+                send(server.friendListMessage(nickname));
+                if (!cmd.equals(Protocol.FRIEND_REJECT)) {
+                    server.sendFriendList(arg);   // 수락·끊기는 상대 목록도 바뀐다 (거절은 상대 목록에 보이는 게 없음)
+                }
+                Server.log(nickname + " " + cmd + " " + arg);
+                break;
+            }
+            case Protocol.FRIEND_LIST:
+            default:
+                send(server.friendListMessage(nickname));
+                break;
+        }
+    }
+
+    /*
+     * 닉네임 변경. 순서: 새 닉네임을 접속자 목록에 먼저 잡아 두기 → 계정 쪽 변경(형식·중복·비밀번호 확인, 데이터 이전)
+     *               → 성공하면 옛 닉네임을 목록에서 빼고 친구들에게 알림, 실패하면 잡아 둔 새 닉네임을 다시 뺀다
+     * 새 닉네임을 먼저 잡는 이유: 계정을 바꾸는 사이에 다른 사람이 같은 닉네임으로 로그인하거나 바꾸지 못하게
+     */
+    private void handleNickChange(String newNick, String pw) {
+        String oldNick = nickname;
+        if (newNick.isEmpty() || pw.isEmpty()) {
+            send(Protocol.make(Protocol.NICK_CHANGE_FAIL, "새 닉네임과 현재 비밀번호를 입력해 주세요"));
+            return;
+        }
+        if (!newNick.equals(oldNick) && !server.reserveNickname(newNick, this)) {
+            send(Protocol.make(Protocol.NICK_CHANGE_FAIL, "이미 접속 중인 닉네임입니다"));
+            return;
+        }
+        String error = server.getAccountManager().changeNickname(oldNick, pw, newNick);
+        if (error != null) {
+            if (!newNick.equals(oldNick)) {
+                server.cancelRename(newNick, this);
+            }
+            send(Protocol.make(Protocol.NICK_CHANGE_FAIL, error));
+            return;
+        }
+        nickname = newNick;   // Player도 이 값을 쓰지만, 로비에서만 바꾸므로 방·게임에는 영향이 없다
+        server.finishRename(oldNick, newNick, this);
+        send(Protocol.make(Protocol.NICK_CHANGE_OK, newNick));
+        server.notifyFriendsOf(newNick);   // 친구들 목록에 새 닉네임으로 보이게
     }
 
     // ===================== 방 만들기 · 입장 · 나가기 (2주차, 예린) =====================
@@ -596,14 +734,10 @@ public class ClientHandler implements Runnable {
 
     // 회원가입 규칙 검사 (2주차 회의 기준)
     private String checkRegisterFormat(String nick, String pw) {
-        if (nick.length() < 2 || nick.length() > 8) {
-            return "닉네임은 2~8자여야 합니다";
-        }
-        if (!nick.matches(Protocol.NICK_PATTERN)) {
-            return "닉네임은 한글·영문·숫자만 쓸 수 있습니다";
-        }
-        if (nick.equals(Protocol.NONE)) {
-            return "사용할 수 없는 닉네임입니다";
+        // 닉네임 변경에서도 같은 검사를 쓰려고 AccountManager로 옮겼다
+        String nickError = AccountManager.checkNicknameFormat(nick);
+        if (nickError != null) {
+            return nickError;
         }
         if (!pw.matches(Protocol.PW_PATTERN)) {
             return "비밀번호는 영문·숫자만 4~12자여야 합니다";
@@ -655,6 +789,7 @@ public class ClientHandler implements Runnable {
 
         if (nickname != null) {
             server.removeOnline(nickname, this);
+            server.notifyFriendsOf(nickname);   // 친구들 목록에서 오프라인으로 (5주차)
         } else {
             Server.log(who() + " 로그인 전 접속 종료");
         }

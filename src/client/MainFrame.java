@@ -34,6 +34,8 @@ public class MainFrame extends JFrame {
     private final LoginPanel loginPanel;
     private final RegisterPanel registerPanel;
     private final LobbyPanel lobbyPanel;
+    private final MyPagePanel myPagePanel;
+    private int myAvatar = 0;
     private final WaitingRoomPanel waitingRoomPanel;
     private final GamePanel gamePanel;
     private final CardSelectionPanel cardSelectionPanel;
@@ -87,6 +89,7 @@ public class MainFrame extends JFrame {
         loginPanel = new LoginPanel(this);
         registerPanel = new RegisterPanel(this);
         lobbyPanel = new LobbyPanel(this);
+        myPagePanel = new MyPagePanel(this::sendMyPage, this::showLobby);
 
         waitingRoomPanel =
         	    new WaitingRoomPanel(emojiCooldown);
@@ -128,6 +131,7 @@ public class MainFrame extends JFrame {
         mainPanel.add(loginPanel, "LOGIN");
         mainPanel.add(registerPanel, "REGISTER");
         mainPanel.add(lobbyPanel, "LOBBY");
+        mainPanel.add(myPagePanel, "MYPAGE");
         mainPanel.add(waitingRoomPanel, "WAITING");
         mainPanel.add(gamePanel, "GAME");
 
@@ -167,6 +171,27 @@ public class MainFrame extends JFrame {
 
         currentScreen = "LOBBY";
         cardLayout.show(mainPanel, "LOBBY");
+    }
+
+    public void showMyPage() {
+        if (!"LOBBY".equals(currentScreen)) return;
+        currentScreen = "MYPAGE";
+        myPagePanel.setIdentity(currentNickname);
+        cardLayout.show(mainPanel, "MYPAGE");
+        sendMyPage(Protocol.RECORD_REQ);
+        sendMyPage(Protocol.FRIEND_LIST);
+    }
+
+    private void sendMyPage(String message) {
+        if (!"MYPAGE".equals(currentScreen)) return;
+        sendRoomCommand(message);
+    }
+
+    private void resetMyPage() {
+        myAvatar = 0;
+        currentNickname = "";
+        myPagePanel.reset();
+        lobbyPanel.setMyInfo("", 0);
     }
 
     public void showWaitingRoom() {
@@ -322,7 +347,11 @@ public class MainFrame extends JFrame {
             // 로그인 성공
             case Protocol.LOGIN_OK:
 
+                myPagePanel.reset();
+                myAvatar = 0;
                 currentNickname = detail;
+                myPagePanel.setIdentity(detail);
+                lobbyPanel.setMyInfo(detail, myAvatar);
                 pendingAction = "";
 
                 loginPanel.setBusy(false);
@@ -370,6 +399,56 @@ public class MainFrame extends JFrame {
                     "회원가입 실패: " + detail
                 );
 
+                break;
+
+            case Protocol.RECORD: {
+                String[] r = Protocol.split(message, 4);
+                if (r.length == 4) {
+                    try {
+                        myPagePanel.setRecord(Integer.parseInt(r[1]),
+                            Integer.parseInt(r[2]), Integer.parseInt(r[3]));
+                    } catch (NumberFormatException e) {
+                        myPagePanel.setStatus("전적 데이터 형식 오류");
+                    }
+                }
+                break;
+            }
+            case Protocol.NICK_CHANGE_OK:
+                currentNickname = detail;
+                myPagePanel.nicknameChanged(detail);
+                lobbyPanel.setMyInfo(detail, myAvatar);
+                break;
+            case Protocol.NICK_CHANGE_FAIL:
+                myPagePanel.setStatus("닉네임 변경 실패: " + detail);
+                break;
+            case Protocol.AVATAR_OK:
+                try {
+                    int n = Integer.parseInt(detail);
+                    if (n >= 1 && n <= Protocol.AVATAR_COUNT) {
+                        myAvatar = n;
+                        myPagePanel.setAvatar(n);
+                        lobbyPanel.setMyInfo(currentNickname, n);
+                        myPagePanel.setStatus("프로필 저장 완료");
+                    }
+                } catch (NumberFormatException e) {
+                    myPagePanel.setStatus("프로필 번호 오류");
+                }
+                break;
+            case Protocol.FRIEND_LIST: {
+                String[] f = Protocol.split(message, 3);
+                if (f.length == 3) myPagePanel.setFriends(f[1], f[2]);
+                break;
+            }
+            case Protocol.FRIEND_ADD_OK:
+                myPagePanel.setStatus(detail + "님에게 친구 요청 처리 완료");
+                break;
+            case Protocol.FRIEND_REQUEST:
+                myPagePanel.addRequest(detail);
+                JOptionPane pane = new JOptionPane(detail + "님의 친구 요청이 도착했습니다.",
+                    JOptionPane.INFORMATION_MESSAGE);
+                javax.swing.JDialog notice = pane.createDialog(this, "친구 요청");
+                notice.setModal(false);
+                notice.setVisible(true);
                 break;
 
             // 로비 방 목록
@@ -1010,7 +1089,7 @@ public class MainFrame extends JFrame {
                         Protocol.SPY.equals(parts[3])
                             ? "스파이 정체 공개"
                             : "정체 공개",
-                        3
+                        6
                     );
 
                 } catch (NumberFormatException e) {
@@ -1140,7 +1219,7 @@ public class MainFrame extends JFrame {
 
                 gamePanel.startPhase(
                     "라운드 결과 - " + resultText,
-                    3
+                    6
                 );
 
                 gamePanel.appendRoundLog(
@@ -1188,6 +1267,11 @@ public class MainFrame extends JFrame {
                     gamePanel.appendRoundLog(
                         "[오류] " + detail
                     );
+                }
+
+                if ("MYPAGE".equals(currentScreen)) {
+                    myPagePanel.setStatus("서버 오류: " + detail);
+                    break;
                 }
 
                 if (pendingAction.isEmpty()) {
@@ -1287,6 +1371,8 @@ public class MainFrame extends JFrame {
     // ==============================
 
     private void handleDisconnect(String reason) {
+
+        resetMyPage();
 
         finalRankingPanel.stopAutoReturn();
 
@@ -1541,6 +1627,7 @@ public class MainFrame extends JFrame {
     public void logout() {
 
         connection.close();
+        resetMyPage();
 
         pendingAction = "";
 

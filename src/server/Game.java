@@ -34,14 +34,23 @@ import common.Protocol;
  */
 public class Game implements Runnable {
 
-    // ===== 단계별 제한 시간(초): 테스트하기 편하게 모두 5초. 최종 때 숫자만 바꾸면 된다 =====
-    public static final int CARD_SECONDS = 5;       // 카드 선택
-    public static final int TURN_SECONDS = 5;       // 한 사람의 발언
-    public static final int FREE_CHAT_SECONDS = 5;  // 자유 채팅
-    public static final int VOTE_SECONDS = 5;       // 투표
-    public static final int GUESS_SECONDS = 5;      // 라이어 정답 입력
-    public static final int REVEAL_SECONDS = 3;     // 정체 공개 화면을 보여 주는 시간
-    public static final int RESULT_SECONDS = 3;     // 라운드 결과 화면을 보여 주는 시간
+    // ===== 단계별 제한 시간(초) (4주차 회의). 발언 시간은 방을 만들 때 고른 턴 제한시간(10~60초)을 쓴다 =====
+    public static final int CARD_SECONDS = 10;      // 카드 선택
+    public static final int FREE_CHAT_SECONDS = 30; // 자유 채팅 (스파이 모드 동점 뒤 추가 자유 채팅도 같은 시간)
+    public static final int VOTE_SECONDS = 10;      // 투표 (재투표 포함)
+    public static final int GUESS_SECONDS = 20;     // 라이어 정답 입력
+    public static final int REVEAL_SECONDS = 6;     // 정체 공개 화면을 보여 주는 시간
+    public static final int RESULT_SECONDS = 6;     // 라운드 결과 화면을 보여 주는 시간
+
+    // 테스트 모드: 자동 테스트(GameFlowTest, ModeFlowTest)가 게임 한 판을 빨리 돌리려고 켠다.
+    // 실제 시간(자유 채팅 30초 등)으로는 테스트 한 번에 10분 넘게 걸리기 때문. 서버를 그냥 켜면 꺼져 있다
+    public static final int TEST_SECONDS = 5;       // 테스트 모드의 카드·발언·자유 채팅·투표·정답 시간
+    public static final int TEST_SHOW_SECONDS = 3;  // 테스트 모드의 정체 공개·결과 시간
+    private static volatile boolean testMode = false;
+
+    public static void setTestMode(boolean on) {
+        testMode = on;
+    }
 
     public static final int MIN_PLAYERS = 3;        // 이보다 적어지면 게임 종료 (퇴장 규칙)
     public static final int SPY_MIN_PLAYERS = 4;    // 스파이 모드는 4명 이상 (4주차 회의)
@@ -54,6 +63,9 @@ public class Game implements Runnable {
     private final int totalRounds;
     private final String mode;                         // NORMAL / FOOL / SPY
     private final int minPlayers;                      // 이 모드의 최소 인원
+
+    // 이 게임의 단계별 시간. 게임을 시작할 때 정해서 끝날 때까지 바뀌지 않는다
+    private final int cardSeconds, turnSeconds, freeChatSeconds, voteSeconds, guessSeconds, revealSeconds, resultSeconds;
 
     // ----- 게임 전체 -----
     private final List<Player> players;                       // 참가자 (입장 순서). 나간 사람은 빠진다
@@ -89,6 +101,13 @@ public class Game implements Runnable {
         this.totalRounds = totalRounds;
         this.mode = mode;
         this.minPlayers = minPlayers(mode);
+        this.cardSeconds = testMode ? TEST_SECONDS : CARD_SECONDS;
+        this.turnSeconds = testMode ? TEST_SECONDS : room.getTurnLimit();   // [예린 Room] 방을 만들 때 고른 턴 제한시간
+        this.freeChatSeconds = testMode ? TEST_SECONDS : FREE_CHAT_SECONDS;
+        this.voteSeconds = testMode ? TEST_SECONDS : VOTE_SECONDS;
+        this.guessSeconds = testMode ? TEST_SECONDS : GUESS_SECONDS;
+        this.revealSeconds = testMode ? TEST_SHOW_SECONDS : REVEAL_SECONDS;
+        this.resultSeconds = testMode ? TEST_SHOW_SECONDS : RESULT_SECONDS;
         for (Player p : this.players) {
             scores.put(p, 0);
         }
@@ -191,9 +210,9 @@ public class Game implements Runnable {
             liarCard = rules.assignLiar(cardCount);
             // [예린 GameRules] assignSpy(카드 수, 라이어 카드): 라이어와 겹치지 않는 스파이 카드 번호
             spyCard = isSpyMode() ? rules.assignSpy(cardCount, liarCard) : 0;
-            room.broadcast(Protocol.make(Protocol.CARD_START, String.valueOf(cardCount), String.valueOf(CARD_SECONDS)));
+            room.broadcast(Protocol.make(Protocol.CARD_START, String.valueOf(cardCount), String.valueOf(cardSeconds)));
         }
-        waitUntil(() -> pickedCard.size() >= players.size(), CARD_SECONDS);
+        waitUntil(() -> pickedCard.size() >= players.size(), cardSeconds);
         if (isEnded()) {
             return;
         }
@@ -218,9 +237,9 @@ public class Game implements Runnable {
                 phase = GamePhase.TURN;
                 turnPlayer = speaker;
                 spoken = false;
-                room.broadcast(Protocol.make(Protocol.TURN, speaker.getNickname(), String.valueOf(TURN_SECONDS)));
+                room.broadcast(Protocol.make(Protocol.TURN, speaker.getNickname(), String.valueOf(turnSeconds)));
             }
-            waitUntil(() -> spoken || !players.contains(speaker), TURN_SECONDS);
+            waitUntil(() -> spoken || !players.contains(speaker), turnSeconds);
             if (isEnded() || checkLiarLeft()) {
                 return;
             }
@@ -248,7 +267,7 @@ public class Game implements Runnable {
         // ----- 5-1. 스파이 모드 동점: 자유 채팅 한 번 더 → 동점자만 재투표 → 또 동점이면 무효 (4주차 회의) -----
         if (isSpyMode() && top.size() != 1) {
             ClientHandler.broadcastSystem(room, "동점이라 자유 채팅 후 동점자끼리 다시 투표합니다.");
-            waitUntil(() -> false, REVEAL_SECONDS);   // 득표수를 볼 시간
+            waitUntil(() -> false, revealSeconds);   // 득표수를 볼 시간
             if (isEnded() || checkLiarLeft()) {
                 return;
             }
@@ -280,7 +299,7 @@ public class Game implements Runnable {
             if (top.size() != 1) {
                 ClientHandler.broadcastSystem(room, "재투표도 동점이라 이번 라운드는 무효입니다.");
                 finishRound(Protocol.VOID, false);
-                waitUntil(() -> false, RESULT_SECONDS);
+                waitUntil(() -> false, resultSeconds);
                 return;
             }
         }
@@ -299,7 +318,7 @@ public class Game implements Runnable {
                 room.broadcast(Protocol.make(Protocol.REVEAL, accused.getNickname(), String.valueOf(lastMaxVotes), identity));
             }
         }
-        waitUntil(() -> false, REVEAL_SECONDS);
+        waitUntil(() -> false, revealSeconds);
         if (isEnded() || checkLiarLeft()) {
             return;
         }
@@ -312,9 +331,9 @@ public class Game implements Runnable {
             synchronized (this) {
                 phase = GamePhase.GUESS;
                 // GUESS_START에 라이어 닉네임이 들어 있어서 스파이가 지목된 경우 이 메시지가 라이어 공개 역할도 한다
-                room.broadcast(Protocol.make(Protocol.GUESS_START, liar.getNickname(), String.valueOf(GUESS_SECONDS)));
+                room.broadcast(Protocol.make(Protocol.GUESS_START, liar.getNickname(), String.valueOf(guessSeconds)));
             }
-            waitUntil(() -> guess != null, GUESS_SECONDS);
+            waitUntil(() -> guess != null, guessSeconds);
             if (isEnded() || checkLiarLeft()) {
                 return;
             }
@@ -334,16 +353,16 @@ public class Game implements Runnable {
 
         // ----- 8. 라운드 결과 -----
         finishRound(result, liarGuessed);
-        waitUntil(() -> false, RESULT_SECONDS);
+        waitUntil(() -> false, resultSeconds);
     }
 
     // 자유 채팅 (이 단계에서만 /CHAT 허용). 정해진 시간 동안 그대로 둔다
     private void runFreeChat() throws InterruptedException {
         synchronized (this) {
             phase = GamePhase.FREE_CHAT;
-            room.broadcast(Protocol.make(Protocol.FREE_CHAT, String.valueOf(FREE_CHAT_SECONDS)));
+            room.broadcast(Protocol.make(Protocol.FREE_CHAT, String.valueOf(freeChatSeconds)));
         }
-        waitUntil(() -> false, FREE_CHAT_SECONDS);
+        waitUntil(() -> false, freeChatSeconds);
     }
 
     /*
@@ -356,18 +375,18 @@ public class Game implements Runnable {
             votes.clear();
             candidates = candidateList;
             if (candidates == null) {
-                room.broadcast(Protocol.make(Protocol.VOTE_START, String.valueOf(VOTE_SECONDS), "ANON"));
+                room.broadcast(Protocol.make(Protocol.VOTE_START, String.valueOf(voteSeconds), "ANON"));
             } else {
                 List<String> names = new ArrayList<>();
                 for (Player p : candidates) {
                     names.add(p.getNickname());
                 }
-                room.broadcast(Protocol.make(Protocol.VOTE_START, String.valueOf(VOTE_SECONDS), "ANON",
+                room.broadcast(Protocol.make(Protocol.VOTE_START, String.valueOf(voteSeconds), "ANON",
                         String.join(Protocol.LIST_SEP, names)));
             }
             sendVoteStatus();
         }
-        waitUntil(() -> votes.size() >= players.size(), VOTE_SECONDS);
+        waitUntil(() -> votes.size() >= players.size(), voteSeconds);
     }
 
     /*
@@ -649,7 +668,7 @@ public class Game implements Runnable {
             liarLeft = false;   // 처리 끝. 그대로 두면 아래 결과 화면 대기가 바로 끝나 버린다
         }
         finishRound(Protocol.CITIZEN, false);
-        waitUntil(() -> false, RESULT_SECONDS);
+        waitUntil(() -> false, resultSeconds);
         return true;
     }
 

@@ -51,8 +51,8 @@ public class Server {
     // 접속 순서 번호 (로그용)
     private final AtomicInteger connectionCount = new AtomicInteger(0);
 
-    // 계정 관리, 서버 전체에서 하나만 만들어 모든 ClientHandler가 같이 쓴다
-    private final AccountManager accountManager = new AccountManager("accounts.txt");
+    // 계정 관리, 서버 전체에서 하나만 만들어 모든 ClientHandler가 같이 쓴다 (5주차부터 친구·프로필도)
+    private final AccountManager accountManager;
 
     // 로비 방 목록 갱신 전용 스레드 (3주차, 최예린). 데몬이라 서버가 꺼질 때 같이 끝난다
     private final ExecutorService lobbyNotifier = Executors.newSingleThreadExecutor(r -> {
@@ -61,6 +61,15 @@ public class Server {
         return t;
     });
     private final AtomicBoolean lobbyUpdatePending = new AtomicBoolean(false);
+
+    public Server() {
+        this("accounts.txt", "friends.txt");
+    }
+
+    // 테스트가 실제 accounts.txt, friends.txt를 건드리지 않게 파일 이름을 받는 생성자를 따로 둔다
+    public Server(String accountsFile, String friendsFile) {
+        accountManager = new AccountManager(accountsFile, friendsFile);
+    }
 
     public static void main(String[] args) {
         new Server().start();
@@ -72,7 +81,8 @@ public class Server {
      */
     public void start() {
         try {
-            serverSocket = new ServerSocket(Protocol.PORT);
+            // 접속 대기 줄 50(기본) → 1000: 수백 명이 한꺼번에 접속하면 줄이 넘쳐 1~2초씩 늦어졌다 (4주차 예린 부하 테스트)
+            serverSocket = new ServerSocket(Protocol.PORT, 1000);
         } catch (IOException e) {
             // 포트 5000을 이미 다른 프로그램(또는 이미 켜진 서버)이 쓰는 경우 등
             log("서버 시작 실패 (포트 " + Protocol.PORT + "): " + e.getMessage());
@@ -119,6 +129,9 @@ public class Server {
         for (ClientHandler h : new ArrayList<>(handlers)) {
             h.disconnect();
         }
+        // 로비 갱신 스레드도 끝낸다 (5주차 점검). 서버 화면에서 껐다 켜면 Server를 새로 만들므로,
+        // 끝내지 않으면 껐다 켤 때마다 이전 서버의 스레드가 하나씩 남는다
+        lobbyNotifier.shutdownNow();
         log("서버 종료. 모든 접속을 끊었습니다.");
     }
 
@@ -168,6 +181,68 @@ public class Server {
             log(nickname + " 접속 종료. 현재 접속자 " + online.size() + "명");
             notifyOnline();
         }
+    }
+
+    // ===================== 닉네임 변경 (5주차) =====================
+
+    /*
+     * 닉네임을 바꾸기 전에 새 닉네임을 접속자 목록에 먼저 잡아 둔다.
+     * 계정을 바꾸는 사이에 다른 사람이 새 닉네임으로 로그인하거나 바꾸는 것을 막기 위해서다.
+     * 이때는 옛 닉네임과 새 닉네임이 모두 이 핸들러를 가리킨다.
+     * @return 새 닉네임이 이미 접속 중이면 false
+     */
+    public boolean reserveNickname(String newNick, ClientHandler handler) {
+        return online.putIfAbsent(newNick, handler) == null;
+    }
+
+    // 닉네임 변경 성공: 옛 닉네임을 목록에서 뺀다
+    public void finishRename(String oldNick, String newNick, ClientHandler handler) {
+        online.remove(oldNick, handler);
+        log(oldNick + " → " + newNick + " 닉네임 변경");
+        notifyOnline();
+    }
+
+    // 닉네임 변경 실패: 잡아 둔 새 닉네임을 다시 뺀다
+    public void cancelRename(String newNick, ClientHandler handler) {
+        online.remove(newNick, handler);
+    }
+
+    // ===================== 친구 알림 (5주차) =====================
+
+    public boolean isOnline(String nickname) {
+        return online.containsKey(nickname);
+    }
+
+    // /FRIEND_LIST|닉:ON,닉:OFF,…|받은요청1,받은요청2,…
+    public String friendListMessage(String nickname) {
+        List<String> parts = new ArrayList<>();
+        for (String f : accountManager.friendsOf(nickname)) {
+            parts.add(f + Protocol.SCORE_SEP + (isOnline(f) ? Protocol.ON : Protocol.OFF));
+        }
+        return Protocol.make(Protocol.FRIEND_LIST, String.join(Protocol.LIST_SEP, parts),
+                String.join(Protocol.LIST_SEP, accountManager.requestsTo(nickname)));
+    }
+
+    // 접속 중이면 친구 목록을 새로 보낸다. 오프라인이면 다음에 로그인할 때 받는다
+    public void sendFriendList(String nickname) {
+        ClientHandler h = online.get(nickname);
+        if (h != null) {
+            h.send(friendListMessage(nickname));
+        }
+    }
+
+    // 이 사람의 접속 상태나 닉네임이 바뀌었을 때, 접속 중인 친구들의 친구 목록을 갱신한다
+    public void notifyFriendsOf(String nickname) {
+        if (!running) {
+            return;   // 서버를 끄는 중이면 어차피 모두 끊기므로 보내지 않는다
+        }
+        for (String f : accountManager.friendsOf(nickname)) {
+            sendFriendList(f);
+        }
+    }
+
+    public ClientHandler findOnline(String nickname) {
+        return online.get(nickname);
     }
 
     public int getOnlineCount() {
@@ -238,6 +313,9 @@ public class Server {
      *  - 짧은 시간에 여러 번 불려도 아직 안 보낸 갱신이 있으면 하나로 합쳐서 한 번만 보낸다.
      */
     public void roomListChanged() {
+        if (!running) {
+            return;   // 서버를 끄는 중에는 보내지 않는다 (갱신 스레드가 이미 끝났을 수 있음)
+        }
         if (lobbyUpdatePending.compareAndSet(false, true)) {
             lobbyNotifier.execute(() -> {
                 lobbyUpdatePending.set(false);   // 보내기 직전에 내려서, 보내는 중에 생긴 변화는 다음 번에 다시 보냄

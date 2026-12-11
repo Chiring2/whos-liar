@@ -12,7 +12,8 @@ import java.util.Set;
 import server.AccountManager;
 
 /*
- * AccountManager 단독 테스트 (회원가입·로그인·솔트·로그인 실패 제한, 4주차 전적 저장). 서버 없이 이것만 실행해서 확인한다.
+ * AccountManager 단독 테스트 (회원가입·로그인·솔트·로그인 실패 제한, 4주차 전적 저장,
+ * 5주차 닉네임 변경·프로필·친구·친구 요청). 서버 없이 이것만 실행해서 확인한다.
  * 실행: java -cp out test.AccountManagerTest
  * (닉네임·비밀번호 형식 검사와 중복 접속은 서버 담당이라 TestClient나 GUI로 확인)
  */
@@ -21,6 +22,8 @@ public class AccountManagerTest {
     private static final String LOCK_FILE = "test_accounts_lock.txt";
     private static final String OLD_FILE = "test_accounts_old.txt";
     private static final String RECORD_FILE = "test_accounts_record.txt";
+    private static final String MY_FILE = "test_accounts_mypage.txt";      // 5주차
+    private static final String MY_FRIENDS = "test_friends_mypage.txt";    // 5주차
     private static int pass = 0, fail = 0;
 
     public static void main(String[] args) throws Exception {
@@ -101,6 +104,11 @@ public class AccountManagerTest {
         check("28. 옛날 형식 계정은 로그인 불가 (새로 가입해야 함)", old.login("옛날", "old1"), AccountManager.ERR_NO_ACCOUNT);
 
         records();
+        mypageCleanup();
+        avatars();
+        friends();
+        nicknameChange();
+        concurrentRename();
 
         System.out.println("\n결과: 통과 " + pass + " / 실패 " + fail);
         new File(TEST_FILE).delete();
@@ -108,6 +116,7 @@ public class AccountManagerTest {
         new File(OLD_FILE).delete();
         new File(RECORD_FILE).delete();
         new File(RECORD_FILE + ".tmp").delete();
+        mypageCleanup();
         System.exit(fail == 0 ? 0 : 1);
     }
 
@@ -146,11 +155,11 @@ public class AccountManagerTest {
         check("38. 서버 재시작 후 전적 유지 (현규)", Arrays.toString(restarted.getRecord("현규")), "[1, 0, 2]");
         check("39. 재시작 후에도 비밀번호 로그인 그대로", restarted.login("지호", "ab12"), null);
         List<String> lines = Files.readAllLines(new File(RECORD_FILE).toPath(), StandardCharsets.UTF_8);
-        boolean sixFields = true;
+        boolean sevenFields = true;
         for (String line : lines) {
-            sixFields &= line.split(":").length == 6;
+            sevenFields &= line.split(":").length == 7;   // 5주차에 프로필 칸이 붙어 7칸
         }
-        check("40. 파일 형식이 닉네임:솔트:해시:게임:승리:라이어승리", String.valueOf(sixFields && lines.size() == 3), "true");
+        check("40. 파일 형식이 닉네임:솔트:해시:게임:승리:라이어승리:프로필", String.valueOf(sevenFields && lines.size() == 3), "true");
         check("41. 저장 뒤 임시 파일이 남지 않음", String.valueOf(new File(RECORD_FILE + ".tmp").exists()), "false");
         restarted.register("새사람", "ab12");
         check("42. 전적 저장 뒤 가입한 계정도 재시작 후 유지",
@@ -188,6 +197,207 @@ public class AccountManagerTest {
             allThirty &= Arrays.toString(reloaded.getRecord("p" + i)).equals("[30, 10, 0]");
         }
         check("44. 30개 방이 동시에 10판씩 끝나도 전적이 정확히 저장됨 (각 30게임 10승)", String.valueOf(allThirty), "true");
+    }
+
+    // ===================== 5주차: 마이페이지 =====================
+
+    private static void mypageCleanup() {
+        for (String f : new String[] { MY_FILE, MY_FRIENDS, MY_FILE + ".tmp", MY_FRIENDS + ".tmp",
+                TEST_FILE + ".friends", LOCK_FILE + ".friends", OLD_FILE + ".friends", RECORD_FILE + ".friends" }) {
+            new File(f).delete();
+        }
+    }
+
+    private static AccountManager fresh() {
+        mypageCleanup();
+        return reopen();
+    }
+
+    // 서버를 껐다 켠 상황
+    private static AccountManager reopen() {
+        return new AccountManager(MY_FILE, MY_FRIENDS, 200);
+    }
+
+    // 프로필 번호
+    private static void avatars() throws Exception {
+        System.out.println("\n[프로필 그림]");
+        AccountManager am = fresh();
+        am.register("예린", "ab12");
+        check("45. 처음 가입하면 프로필 1번", String.valueOf(am.getAvatar("예린")), "1");
+        check("46. 없는 닉네임 프로필은 0", String.valueOf(am.getAvatar("없음")), "0");
+        check("47. 프로필 5번으로 변경", am.setAvatar("예린", "5"), null);
+        check("48. 범위 밖 번호(9) 거부", am.setAvatar("예린", "9"), AccountManager.ERR_AVATAR);
+        check("49. 0번 거부", am.setAvatar("예린", "0"), AccountManager.ERR_AVATAR);
+        check("50. 숫자가 아니면 거부", am.setAvatar("예린", "abc"), AccountManager.ERR_AVATAR);
+        check("51. 거부된 뒤에도 5번 유지", String.valueOf(am.getAvatar("예린")), "5");
+        check("52. 서버 재시작 후 프로필 유지", String.valueOf(reopen().getAvatar("예린")), "5");
+        check("53. 재시작 후 로그인 그대로", reopen().login("예린", "ab12"), null);
+
+        // 4주차 형식(6칸) 줄은 프로필 1번으로 읽어야 한다
+        String line = Files.readAllLines(new File(MY_FILE).toPath(), StandardCharsets.UTF_8).get(0);
+        String six = line.substring(0, line.lastIndexOf(':'));
+        String broken = six + ":99";   // 그림 수보다 큰 번호
+        Files.write(new File(MY_FILE).toPath(), (six + "\n" + broken.replaceFirst("예린", "현규") + "\n")
+                .getBytes(StandardCharsets.UTF_8));
+        AccountManager old = reopen();
+        check("54. 프로필 칸 없는 4주차 계정도 불러옴", String.valueOf(old.size()), "2");
+        check("55. 4주차 계정은 프로필 1번", String.valueOf(old.getAvatar("예린")), "1");
+        check("56. 프로필 번호가 범위 밖이면 계정은 살리고 1번", String.valueOf(old.getAvatar("현규")), "1");
+    }
+
+    // 친구·친구 요청
+    private static void friends() throws Exception {
+        System.out.println("\n[친구]");
+        AccountManager am = fresh();
+        for (String n : new String[] { "예린", "현규", "지호", "민수" }) {
+            am.register(n, "ab12");
+        }
+
+        check("57. 친구 요청 성공", am.requestFriend("예린", "현규"), null);
+        check("58. 요청만으로는 친구 아님", String.valueOf(am.areFriends("예린", "현규")), "false");
+        check("59. 받은 사람의 받은 요청 목록에 보임", am.requestsTo("현규").toString(), "[예린]");
+        check("60. 보낸 사람의 보낸 요청 목록에 보임", am.requestsFrom("예린").toString(), "[현규]");
+        check("61. 없는 닉네임에게 요청 거부", am.requestFriend("예린", "없음"), AccountManager.ERR_NO_ACCOUNT);
+        check("62. 나 자신에게 요청 거부", am.requestFriend("예린", "예린"), AccountManager.ERR_FRIEND_SELF);
+        check("63. 같은 사람에게 두 번 요청 거부", am.requestFriend("예린", "현규"), AccountManager.ERR_ALREADY_REQUESTED);
+
+        check("64. 수락", am.acceptFriend("현규", "예린"), null);
+        check("65. 수락하면 양쪽 모두 친구", am.friendsOf("예린") + "" + am.friendsOf("현규"), "[현규][예린]");
+        check("66. 수락하면 받은 요청에서 빠짐", am.requestsTo("현규").toString(), "[]");
+        check("67. 이미 친구에게 요청 거부", am.requestFriend("현규", "예린"), AccountManager.ERR_ALREADY_FRIEND);
+        check("68. 받은 적 없는 요청 수락 거부", am.acceptFriend("지호", "예린"), AccountManager.ERR_NO_REQUEST);
+
+        am.requestFriend("지호", "예린");
+        check("69. 거절", am.rejectFriend("예린", "지호"), null);
+        check("70. 거절하면 친구 아니고 요청도 없음",
+                am.areFriends("예린", "지호") + "" + am.requestsTo("예린"), "false[]");
+        check("71. 거절당해도 다시 요청할 수 있음", am.requestFriend("지호", "예린"), null);
+
+        // 서로 요청 (민수→현규, 현규→민수)
+        am.requestFriend("민수", "현규");
+        check("72. 서로 요청하면 두 번째 요청이 성공", am.requestFriend("현규", "민수"), null);
+        check("73. 서로 요청하면 바로 친구", String.valueOf(am.areFriends("현규", "민수") && am.areFriends("민수", "현규")), "true");
+        check("74. 서로 요청 후 남은 요청 없음", am.requestsTo("현규") + "" + am.requestsTo("민수"), "[][]");
+
+        check("75. 친구 끊기", am.removeFriend("민수", "현규"), null);
+        check("76. 끊으면 양쪽 목록에서 빠짐", am.friendsOf("현규") + "" + am.friendsOf("민수"), "[예린][]");
+        check("77. 친구가 아니면 끊기 거부", am.removeFriend("민수", "현규"), AccountManager.ERR_NOT_FRIEND);
+
+        // 오프라인 요청: 새 객체로 다시 읽어도 남아 있어야 한다
+        am.requestFriend("민수", "지호");
+        am.requestFriend("예린", "민수");
+        AccountManager restarted = reopen();
+        check("78. 재시작 후 친구 유지", restarted.friendsOf("예린").toString(), "[현규]");
+        check("79. 재시작 후 받은 요청 유지 (오프라인 요청)", restarted.requestsTo("예린").toString(), "[지호]");
+        check("80. 재시작 후 여러 요청도 유지", restarted.requestsTo("지호") + "" + restarted.requestsTo("민수"), "[민수][예린]");
+        check("81. 재시작 후 수락해도 친구가 됨", restarted.acceptFriend("지호", "민수"), null);
+        check("82. 재시작 후 끊은 친구는 그대로 끊김", String.valueOf(restarted.areFriends("현규", "민수")), "false");
+        check("83. 수락 결과도 다시 재시작 후 유지", String.valueOf(reopen().areFriends("지호", "민수")), "true");
+        check("84. 친구 파일은 따로 저장 (계정 파일은 7칸 그대로)",
+                String.valueOf(new File(MY_FRIENDS).exists()
+                        && Files.readAllLines(new File(MY_FILE).toPath()).get(0).split(":").length == 7), "true");
+
+        Files.write(new File(MY_FRIENDS).toPath(), "F:예린:현규\nF:예린:유령\nX:a:b\n깨진줄\nR:지호:예린\n"
+                .getBytes(StandardCharsets.UTF_8));
+        AccountManager messy = reopen();
+        check("85. 잘못된 줄·없는 계정 줄은 무시하고 나머지는 읽음",
+                messy.friendsOf("예린") + "" + messy.requestsTo("예린"), "[현규][지호]");
+    }
+
+    // 닉네임 변경 (전적·프로필·친구·요청이 따라오는지)
+    private static void nicknameChange() throws Exception {
+        System.out.println("\n[닉네임 변경]");
+        AccountManager am = fresh();
+        for (String n : new String[] { "예린", "현규", "지호", "민수" }) {
+            am.register(n, "ab12");
+        }
+        am.recordGame(List.of("예린", "현규", "지호"), List.of("예린"), Map.of("예린", 2));
+        am.setAvatar("예린", "7");
+        am.requestFriend("예린", "현규");
+        am.acceptFriend("현규", "예린");      // 예린-현규 친구
+        am.requestFriend("지호", "예린");     // 예린이 받은 요청
+        am.requestFriend("예린", "민수");     // 예린이 보낸 요청
+
+        check("86. 너무 짧은 닉네임 거부", am.changeNickname("예린", "ab12", "a"), AccountManager.ERR_NICK_LENGTH);
+        check("87. 너무 긴 닉네임 거부", am.changeNickname("예린", "ab12", "가나다라마바사아자"), AccountManager.ERR_NICK_LENGTH);
+        check("88. 특수문자 닉네임 거부", am.changeNickname("예린", "ab12", "예린!"), AccountManager.ERR_NICK_CHARS);
+        check("89. NONE 거부", am.changeNickname("예린", "ab12", "NONE"), AccountManager.ERR_NICK_RESERVED);
+        check("90. 지금과 같은 닉네임 거부", am.changeNickname("예린", "ab12", "예린"), AccountManager.ERR_SAME_NICK);
+        check("91. 다른 계정 닉네임 거부", am.changeNickname("예린", "ab12", "현규"), AccountManager.ERR_DUPLICATE);
+        check("92. 비밀번호 틀리면 거부", am.changeNickname("예린", "zz99", "예린2"), AccountManager.ERR_WRONG_PW);
+        check("93. 실패한 뒤에는 아무것도 안 바뀜", am.login("예린", "ab12") + "" + am.friendsOf("현규"), "null[예린]");
+
+        check("94. 닉네임 변경 성공", am.changeNickname("예린", "ab12", "예린2"), null);
+        check("95. 새 닉네임 + 같은 비밀번호로 로그인", am.login("예린2", "ab12"), null);
+        check("96. 옛 닉네임으로는 로그인 안 됨", am.login("예린", "ab12"), AccountManager.ERR_NO_ACCOUNT);
+        check("97. 계정 수는 그대로", String.valueOf(am.size()), "4");
+        check("98. 전적이 따라옴", Arrays.toString(am.getRecord("예린2")), "[1, 1, 2]");
+        check("99. 프로필이 따라옴", String.valueOf(am.getAvatar("예린2")), "7");
+        check("100. 내 친구 목록 그대로", am.friendsOf("예린2").toString(), "[현규]");
+        check("101. 친구의 목록에도 새 닉네임", am.friendsOf("현규").toString(), "[예린2]");
+        check("102. 받은 요청이 따라옴", am.requestsTo("예린2") + "" + am.requestsTo("예린"), "[지호][]");
+        check("103. 보낸 요청도 새 닉네임으로", am.requestsTo("민수") + "" + am.requestsFrom("예린2"), "[예린2][민수]");
+        check("104. 옮겨진 요청을 수락할 수 있음", am.acceptFriend("민수", "예린2"), null);
+        check("105. 옛 닉네임은 다시 가입할 수 있음 (새 사람)", am.register("예린", "qq11"), null);
+        check("106. 새로 가입한 옛 닉네임은 친구가 없음", am.friendsOf("예린") + "" + am.requestsTo("예린"), "[][]");
+
+        AccountManager restarted = reopen();
+        check("107. 재시작 후 새 닉네임 로그인", restarted.login("예린2", "ab12"), null);
+        check("108. 재시작 후 전적·프로필 유지",
+                Arrays.toString(restarted.getRecord("예린2")) + restarted.getAvatar("예린2"), "[1, 1, 2]7");
+        check("109. 재시작 후 친구·받은 요청 유지",
+                restarted.friendsOf("예린2") + "" + restarted.requestsTo("예린2"), "[현규, 민수][지호]");
+        check("110. 재시작 후 옛 닉네임에는 남은 데이터 없음",
+                restarted.friendsOf("예린") + "" + restarted.requestsTo("예린") + restarted.getAvatar("예린"), "[][]1");
+
+        for (int i = 0; i < AccountManager.MAX_FAILS; i++) {
+            restarted.changeNickname("현규", "wrong1", "현규2");
+        }
+        String locked = restarted.changeNickname("현규", "ab12", "현규2");
+        check("111. 비밀번호 5번 틀리면 맞는 비밀번호도 잠금",
+                String.valueOf(locked != null && locked.startsWith(AccountManager.ERR_LOCKED)), "true");
+        Thread.sleep(300);
+        check("112. 잠금이 풀리면 변경 가능", restarted.changeNickname("현규", "ab12", "현규2"), null);
+    }
+
+    // 같은 닉네임으로 동시에 가입·변경하면 하나만 성공해야 한다
+    private static void concurrentRename() throws Exception {
+        System.out.println("\n[동시 가입·변경]");
+        boolean allOk = true;
+        for (int round = 0; round < 20; round++) {
+            AccountManager am = fresh();
+            for (int i = 0; i < 6; i++) {
+                am.register("u" + i, "ab12");
+            }
+            String[] results = new String[10];
+            Thread[] th = new Thread[10];
+            for (int i = 0; i < 10; i++) {
+                final int k = i;
+                // 0~5번은 "목표"로 변경, 6~9번은 "목표"로 가입
+                th[i] = new Thread(() -> results[k] = (k < 6)
+                        ? am.changeNickname("u" + k, "ab12", "목표")
+                        : am.register("목표", "zz99"));
+            }
+            for (Thread t : th) {
+                t.start();
+            }
+            for (Thread t : th) {
+                t.join();
+            }
+            int success = 0;
+            for (String r : results) {
+                if (r == null) {
+                    success++;
+                } else if (!r.equals(AccountManager.ERR_DUPLICATE)) {
+                    allOk = false;   // 나머지는 모두 "이미 사용 중"이어야 한다
+                }
+            }
+            long lines = Files.readAllLines(new File(MY_FILE).toPath(), StandardCharsets.UTF_8).stream()
+                    .filter(l -> l.startsWith("목표:")).count();
+            allOk &= success == 1 && lines == 1 && reopen().size() == 6 + (results[6] == null || results[7] == null
+                    || results[8] == null || results[9] == null ? 1 : 0);
+        }
+        check("113. 같은 닉네임으로 동시에 가입·변경해도 하나만 성공 (20회 반복)", String.valueOf(allOk), "true");
     }
 
     // 계정 파일 줄 목록에서 해당 닉네임의 해시값을 꺼낸다. 없으면 null

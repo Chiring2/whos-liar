@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import common.Protocol;
+import server.Game;
 import server.Server;
 import test.GameFlowTest.C;
 
@@ -31,6 +32,7 @@ public class ModeFlowTest {
     private static final long WAIT = 12000;   // 단계 하나를 기다리는 최대 시간 (Game 제한 시간 5초 + 여유)
 
     public static void main(String[] args) throws Exception {
+        Game.setTestMode(true);   // 단계 시간을 짧게 (실제 시간이면 테스트가 10분 넘게 걸림)
         Server server = new Server();
         Thread st = new Thread(server::start, "test-server");
         st.setDaemon(true);
