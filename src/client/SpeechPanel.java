@@ -1,0 +1,241 @@
+
+package client;
+
+import java.awt.BorderLayout;
+import java.awt.Font;
+import java.util.function.Consumer;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+
+import common.Protocol;
+
+public class SpeechPanel extends JPanel {
+
+    // 현재 발언자 표시
+    private final JLabel speakerLabel =
+        new JLabel("발언 차례를 기다리는 중",
+                   SwingConstants.CENTER);
+
+    // 발언 기록
+    private final JTextArea speechArea = new JTextArea();
+
+    // 발언 입력
+    private final JTextField speechField = new JTextField();
+    private final JButton sendButton = new JButton("발언하기");
+
+    // 현재 턴 상태
+    private boolean myTurn = false;
+    private boolean submitted = false;
+
+    // 서버 요청 연결
+    private Consumer<String> onSpeak;
+
+    public SpeechPanel() {
+
+        setLayout(new BorderLayout(12, 12));
+        setBorder(new EmptyBorder(18, 18, 18, 18));
+
+        // 상단 발언자 표시
+        speakerLabel.setFont(
+            new Font("SansSerif", Font.BOLD, 22)
+        );
+
+        add(speakerLabel, BorderLayout.NORTH);
+
+        // 중앙 발언 기록
+        speechArea.setEditable(false);
+        speechArea.setLineWrap(true);
+        speechArea.setWrapStyleWord(true);
+        speechArea.setFont(
+            new Font("SansSerif", Font.PLAIN, 16)
+        );
+
+        JScrollPane scrollPane =
+            new JScrollPane(speechArea);
+
+        add(scrollPane, BorderLayout.CENTER);
+
+        // 하단 입력창
+        JPanel inputPanel = new JPanel(
+            new BorderLayout(8, 0)
+        );
+
+        inputPanel.add(
+            speechField, BorderLayout.CENTER
+        );
+
+        inputPanel.add(
+            sendButton, BorderLayout.EAST
+        );
+
+        add(inputPanel, BorderLayout.SOUTH);
+
+        // 발언 전송
+        sendButton.addActionListener(e -> sendSpeech());
+
+        // Enter 키 전송
+        speechField.addActionListener(e -> sendSpeech());
+
+        // 처음에는 입력 불가능
+        setInputEnabled(false);
+    }
+
+    // 서버 요청 기능 등록
+    public void setSpeakAction(Consumer<String> action) {
+        onSpeak = action;
+    }
+
+    // /TURN|닉네임|제한시간 수신 시 사용
+    public void setTurn(
+            String speaker,
+            String myNickname) {
+
+        myTurn = speaker.equals(myNickname);
+        submitted = false;
+
+        speechField.setText("");
+
+        if (myTurn) {
+
+            speakerLabel.setText(
+                "지금은 내 발언 차례입니다!"
+            );
+
+            setInputEnabled(true);
+            speechField.requestFocusInWindow();
+
+        } else {
+
+            speakerLabel.setText(
+                "현재 발언자: " + speaker
+            );
+
+            setInputEnabled(false);
+        }
+    }
+
+    // /SPEECH|닉네임|내용 수신 시 사용
+    public void addSpeech(
+            String nickname,
+            String message) {
+
+        speechArea.append(
+            "[" + nickname + "] " + message + "\n"
+        );
+
+        speechArea.setCaretPosition(
+            speechArea.getDocument().getLength()
+        );
+    }
+
+    // 발언 전송
+    private void sendSpeech() {
+
+        if (!myTurn || submitted) {
+            return;
+        }
+
+        String message = speechField.getText().trim();
+
+        if (message.isEmpty()) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "발언 내용을 입력해주세요."
+            );
+
+            return;
+        }
+
+        if (message.length() > Protocol.MAX_TEXT) {
+
+            JOptionPane.showMessageDialog(
+                this,
+                "발언은 100자 이내로 입력해주세요."
+            );
+
+            return;
+        }
+
+        if (onSpeak == null) {
+            return;
+        }
+
+        // 중복 발언 방지
+        submitted = true;
+        setInputEnabled(false);
+
+        // 실제 화면 반영은 서버의 /SPEECH 수신 후 수행
+        onSpeak.accept(message);
+    }
+
+    // 입력창 활성화·비활성화
+    private void setInputEnabled(boolean enabled) {
+
+        speechField.setEnabled(enabled);
+        sendButton.setEnabled(enabled);
+    }
+
+    // 새 라운드 시작 시 초기화
+    public void reset() {
+
+        speakerLabel.setText(
+            "발언 차례를 기다리는 중"
+        );
+
+        speechArea.setText("");
+        speechField.setText("");
+
+        myTurn = false;
+        submitted = false;
+
+        setInputEnabled(false);
+    }
+
+    // 서버 없이 GUI 테스트
+    public static void main(String[] args) {
+
+        SwingUtilities.invokeLater(() -> {
+
+            JFrame frame = new JFrame(
+                "Who's Liar - 발언 화면 미리보기"
+            );
+
+            SpeechPanel panel = new SpeechPanel();
+
+            // 테스트용 발언 기록
+            panel.addSpeech(
+                "테스트B",
+                "둥글고 맛있어요."
+            );
+
+            panel.addSpeech(
+                "테스트C",
+                "과일과 관련이 있어요."
+            );
+
+            // 테스트A의 발언 차례
+            panel.setTurn("테스트A", "테스트A");
+
+            // 테스트용 발언 전송
+            panel.setSpeakAction(message -> {
+
+                panel.addSpeech(
+                    "테스트A",
+                    message
+                );
+            });
+
+            frame.setContentPane(panel);
+            frame.setSize(850, 550);
+            frame.setLocationRelativeTo(null);
+
+            frame.setDefaultCloseOperation(
+                JFrame.DISPOSE_ON_CLOSE
+            );
+
+            frame.setVisible(true);
+        });
+    }
+}

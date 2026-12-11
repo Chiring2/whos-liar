@@ -22,3 +22,12 @@
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+# 서버 데이터 파일 (5주차, 최예린)
+accounts.txt
+friends.txt
+*.tmp
+test_*.txt
+test_*.txt.friends
+out/
+.idea/
