@@ -1,25 +1,22 @@
-
 package client;
 
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
 import java.util.Arrays;
 
 import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
-import javax.swing.SwingConstants;
-import javax.swing.border.EmptyBorder;
+
 import common.Protocol;
 
-public class RegisterPanel extends JPanel {
+/**
+ * 회원가입 화면. (6주차) 로그인과 같은 서류철 모양으로 바꾸고, 오른쪽 서류만 넘겨서 두 화면을 오가게 했다.
+ * 입력 검사 규칙은 예전 그대로이고, 틀리면 알림창 대신 해당 칸을 빨갛게 표시한다.
+ */
+public class RegisterPanel extends PaperFormPanel {
+
+    private static final int NICKNAME = 0;
+    private static final int PASSWORD = 1;
+    private static final int CONFIRM = 2;
 
     private final JTextField nicknameField;
     private final JPasswordField passwordField;
@@ -29,200 +26,79 @@ public class RegisterPanel extends JPanel {
     private final JButton backButton;
 
     public RegisterPanel(MainFrame mainFrame) {
-
-        
-        setLayout(new GridBagLayout());
-
-        JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(new EmptyBorder(15, 25, 15, 25));
-
-        // 제목
-        JLabel titleLabel = new JLabel(
-            "WHO'S LIAR? - 회원가입",
-            SwingConstants.CENTER
-        );
-
-        titleLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 26)
-        );
-
-        // 닉네임 입력
-        JLabel nicknameLabel = new JLabel(
-            "닉네임", SwingConstants.CENTER
-        );
-
-        nicknameField = new JTextField(26);
-        nicknameField.setPreferredSize(
-            new Dimension(460, 38)
-        );
-
-        // 비밀번호 입력
-        JLabel passwordLabel = new JLabel(
-            "비밀번호", SwingConstants.CENTER
-        );
-
-        passwordField = new JPasswordField(26);
-        passwordField.setPreferredSize(
-            new Dimension(460, 38)
-        );
-
-        // 비밀번호 확인
-        JLabel confirmLabel = new JLabel(
-            "비밀번호 확인", SwingConstants.CENTER
-        );
-
-        confirmField = new JPasswordField(26);
-        confirmField.setPreferredSize(
-            new Dimension(460, 38)
-        );
-
-        // 입력 규칙 안내
-        JLabel ruleLabel = new JLabel(
-            "<html><center>"
-            + "닉네임: 한글(자음·모음 포함)·영문·숫자 2~8자 (NONE 불가, 대소문자 구분)"
-            + "<br>비밀번호: 영문·숫자 4~12자 (기호·한글·공백 불가)"
-            + "</center></html>",
-            SwingConstants.CENTER
-        );
-
-        ruleLabel.setFont(
-            new Font("SansSerif", Font.PLAIN, 12)
-        );
-
-        // 버튼
-        registerButton = new JButton("가입하기");
-        backButton = new JButton("로그인으로 돌아가기");
-
-        // 가입하기 클릭
-        registerButton.addActionListener(
-            e -> submitRegister(mainFrame)
-        );
-
-        // Enter 키로 회원가입
-        confirmField.addActionListener(
-            e -> registerButton.doClick()
-        );
-
-        // 로그인 화면으로 돌아가기
-        backButton.addActionListener(
-            e -> mainFrame.showLogin()
-        );
-
-        addRow(formPanel, titleLabel, 0, 0, 24);
-
-        addRow(formPanel, nicknameLabel, 1, 0, 3);
-        addRow(formPanel, nicknameField, 2, 0, 12);
-
-        addRow(formPanel, passwordLabel, 3, 0, 3);
-        addRow(formPanel, passwordField, 4, 0, 12);
-
-        addRow(formPanel, confirmLabel, 5, 0, 3);
-        addRow(formPanel, confirmField, 6, 0, 16);
-
-        addRow(formPanel, ruleLabel, 7, 0, 22);
-
-        addRow(formPanel, centerButton(registerButton), 8, 0, 9);
-        addRow(formPanel, centerButton(backButton), 9, 0, 0);
-
-        add(formPanel);
+        this(mainFrame, new JTextField(), new JPasswordField(), new JPasswordField());
     }
 
-    private static void addRow(
-            JPanel panel,
-            java.awt.Component item,
-            int row,
-            int top,
-            int bottom) {
+    // 부모 생성자에 입력칸을 넘겨야 해서 칸을 먼저 만들어 받는다.
+    private RegisterPanel(MainFrame mainFrame, JTextField nickname, JPasswordField password, JPasswordField confirm) {
+        super("CASE FILE · 신원 등록", "신원 등록", "새 요원의 신원을 수사 기록에 올립니다",
+            new String[] {"요원명", "암호", "암호 확인"},
+            new String[] {"NICKNAME", "PASSWORD", "CONFIRM"},
+            new String[] {"※ 요원명: 2~8자", "※ 암호: 영문·숫자 4~12자 (기호·한글·공백 불가)"},
+            "등 록", "REGISTERED",
+            nickname, password, confirm);
+        nicknameField = nickname;
+        passwordField = password;
+        confirmField = confirm;
+        passwordField.setEchoChar('•');
+        confirmField.setEchoChar('•');
 
-        GridBagConstraints c = new GridBagConstraints();
+        registerButton = addMainButton("가입하기");
+        backButton = addFooterLink("이미 등록하셨나요?", "로그인");
 
-        c.gridx = 0;
-        c.gridy = row;
-        c.weightx = 1.0;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.insets = new Insets(top, 0, bottom, 0);
-
-        panel.add(item, c);
-    }
-
-    private static JPanel centerButton(JButton button) {
-
-        JPanel panel = new JPanel(
-            new FlowLayout(FlowLayout.CENTER, 0, 0)
-        );
-
-        panel.add(button);
-        return panel;
+        registerButton.addActionListener(e -> submitRegister(mainFrame));
+        confirmField.addActionListener(e -> registerButton.doClick());
+        backButton.addActionListener(e -> mainFrame.showLogin());
     }
 
     // 회원가입 요청
     private void submitRegister(MainFrame mainFrame) {
-
         String nickname = nicknameField.getText().trim();
-
         char[] password = passwordField.getPassword();
         char[] confirm = confirmField.getPassword();
 
         try {
-
-            // 빈 입력값 검사
-            if (nickname.isEmpty() || password.length == 0) {
-
-                JOptionPane.showMessageDialog(
-                    this,
-                    "닉네임과 비밀번호를 입력해주세요."
-                );
-
+            if (nickname.isEmpty()) {
+                showError("닉네임을 입력해주세요.", NICKNAME);
                 return;
             }
-            
-
-         // 비밀번호 형식 검사
-         // 영문·숫자만 4~12자 허용
-         if (!new String(password).matches(Protocol.PW_PATTERN)) {
-
-             JOptionPane.showMessageDialog(
-                 this,
-                 "비밀번호는 영문·숫자만 4~12자로 입력해주세요.\n"
-                 + "특수문자, 한글, 공백은 사용할 수 없습니다."
-             );
-
-             return;
-         }
-
-
-            // 비밀번호 일치 검사
+            if (password.length == 0) {
+                showError("비밀번호를 입력해주세요.", PASSWORD);
+                return;
+            }
+            // 서버도 같은 규칙으로 막지만, 보내기 전에 알려 주면 바로 고칠 수 있다.
+            if (!new String(password).matches(Protocol.PW_PATTERN)) {
+                showError("비밀번호는 영문·숫자 4~12자로 입력해주세요.", PASSWORD);
+                return;
+            }
             if (!Arrays.equals(password, confirm)) {
-
-                JOptionPane.showMessageDialog(
-                    this,
-                    "비밀번호 확인이 일치하지 않습니다."
-                );
-
+                showError("비밀번호 확인이 일치하지 않습니다.", CONFIRM);
                 return;
             }
 
             // 비밀번호는 출력하지 않음
-            System.out.println(
-                "[GUI] 회원가입 요청: " + nickname
-            );
-
-            // 서버에 회원가입 요청
-            mainFrame.register(
-                nickname,
-                new String(password)
-            );
+            System.out.println("[GUI] 회원가입 요청: " + nickname);
+            mainFrame.register(nickname, new String(password));
 
         } finally {
-
             Arrays.fill(password, '\0');
             Arrays.fill(confirm, '\0');
         }
     }
 
+    /** 서버가 거절했거나 연결이 안 됐을 때. 서버 문구에 비밀번호가 들어 있으면 암호 칸, 아니면 요원명 칸을 표시한다. */
+    public void showError(String message) {
+        showError(message, message.contains("비밀번호") ? PASSWORD : NICKNAME);
+    }
+
+    /** 가입 성공 시 "등록" 도장을 찍고, 잠깐 보여 준 다음 로그인 화면으로 넘긴다. */
+    public void playSuccess(Runnable afterStamp) {
+        registerButton.setText("등록 완료");
+        playStamp(afterStamp);
+    }
+
     // 입력창 초기화
     public void clearFields() {
-
         nicknameField.setText("");
         passwordField.setText("");
         confirmField.setText("");
@@ -230,14 +106,11 @@ public class RegisterPanel extends JPanel {
 
     // 요청 중 중복 입력 방지
     public void setBusy(boolean busy) {
-
         nicknameField.setEnabled(!busy);
         passwordField.setEnabled(!busy);
         confirmField.setEnabled(!busy);
-
         registerButton.setEnabled(!busy);
         backButton.setEnabled(!busy);
-
-        
+        registerButton.setText(busy ? "등록 중..." : "가입하기");
     }
 }
