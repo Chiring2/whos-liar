@@ -19,19 +19,22 @@ import test.GameFlowTest.C;
  *   [5] 닉네임 변경: 비밀번호·중복·접속 중 검사, 접속자 목록과 친구 목록이 새 닉네임으로 바뀜
  *   [6] 전적·프로필
  *   [7] 게임 중 서버 종료 → 게임·카운트다운·로비 갱신 스레드가 남지 않음
+ *   [8] 서버를 다시 켜도 새 닉네임·프로필·친구·받은 요청이 남아 있음
  *
  * 실행: 다른 서버를 끈 상태에서  java -cp out test.MyPageFlowTest   (약 15초)
- * 주의: accounts.txt에 테스트 계정(mp로 시작)이 추가된다.
- * 친구·프로필은 아직 임시 MyPageStore(메모리)라 서버를 새로 켤 때마다 비어 있다.
+ * 실제 accounts.txt·friends.txt 대신 테스트 전용 파일을 쓰고, 시작·끝에 지운다.
  */
 public class MyPageFlowTest {
 
     private static int pass = 0, fail = 0;
     private static final long WAIT = 3000;
+    private static final String ACC_FILE = "test_mypage_accounts.txt";
+    private static final String FRIEND_FILE = "test_mypage_friends.txt";
 
     public static void main(String[] args) throws Exception {
         Game.setTestMode(true);
-        Server server = new Server();
+        deleteTestFiles();
+        Server server = new Server(ACC_FILE, FRIEND_FILE);
         Thread st = new Thread(server::start, "test-server");
         st.setDaemon(true);
         st.start();
@@ -122,8 +125,10 @@ public class MyPageFlowTest {
         check("5-7. 새 닉네임이 접속자 목록에 있음 (다른 접속은 들어올 수 없음)",
                 dup.expectAny(WAIT, Protocol.LOGIN_FAIL, Protocol.LOGIN_OK) != null && !dup.logContains(Protocol.LOGIN_OK, 200));
         dup.close();
-        C oldName = C.login("mpB");   // 임시 버전은 계정 파일을 옮기지 않으므로 옛 닉네임으로 들어올 수 있다
-        check("5-8. 옛 닉네임은 접속자 목록에서 빠짐", oldName != null);
+        C oldName = new C("mpB");   // 계정이 새 닉네임으로 옮겨졌으므로 옛 닉네임은 계정이 없다
+        oldName.send("/LOGIN|mpB|test1234");
+        check("5-8. 옛 닉네임으로는 로그인 안 됨 (계정이 새 닉네임으로 옮겨짐)",
+                oldName.expectContains(Protocol.LOGIN_FAIL, "존재하지 않는", WAIT));
         oldName.close();
 
         // ----- [6] 전적·프로필 -----
@@ -155,8 +160,52 @@ public class MyPageFlowTest {
         check("7-4. 로비 갱신 스레드 없음", !threadAlive("lobby-notifier"));
         check("7-5. 클라이언트 처리 스레드 없음", !threadAlive("client-"));
 
+        // ----- [8] 서버 재시작 후 유지 -----
+        System.out.println("\n[8] 서버 재시작 후 유지");
+        a.close();
+        b.close();
+        c.close();
+        Server again = new Server(ACC_FILE, FRIEND_FILE);
+        Thread st2 = new Thread(again::start, "test-server-2");
+        st2.setDaemon(true);
+        st2.start();
+        Thread.sleep(500);
+        register("mpE");
+        C e = C.login("mpE");
+        e.send("/FRIEND_ADD|mpD");   // mpD는 오프라인
+        e.expect(Protocol.FRIEND_ADD_OK, WAIT);
+        e.close();
+        again.stop();
+        Thread.sleep(500);
+
+        Server third = new Server(ACC_FILE, FRIEND_FILE);
+        Thread st3 = new Thread(third::start, "test-server-3");
+        st3.setDaemon(true);
+        st3.start();
+        Thread.sleep(500);
+        C na = new C("mpA");
+        na.send("/LOGIN|mpA|test1234");
+        check("8-1. 재시작 후 로그인", na.expect(Protocol.LOGIN_OK, WAIT) != null);
+        check("8-2. 로그인하면 저장된 프로필 번호를 받음", na.expectContains(Protocol.AVATAR_OK, "|3", WAIT));
+        check("8-3. 재시작 후 친구 목록 유지 (바뀐 닉네임 포함)",
+                na.expectContains(Protocol.FRIEND_LIST, newNick + ":OFF", WAIT) && na.logContains("mpC:OFF", WAIT));
+        C nb = new C(newNick);
+        nb.send("/LOGIN|" + newNick + "|test1234");
+        check("8-4. 재시작 후 새 닉네임으로 로그인", nb.expect(Protocol.LOGIN_OK, WAIT) != null);
+        C nd = new C("mpD");
+        nd.send("/LOGIN|mpD|test1234");
+        check("8-5. 서버가 꺼진 사이 받은 오프라인 요청이 보임", nd.expectContains(Protocol.FRIEND_LIST, "|mpE", WAIT));
+        third.stop();
+        deleteTestFiles();
+
         System.out.println("\n결과: 통과 " + pass + " / 실패 " + fail);
         System.exit(fail == 0 ? 0 : 1);
+    }
+
+    private static void deleteTestFiles() {
+        for (String f : new String[] { ACC_FILE, FRIEND_FILE, ACC_FILE + ".tmp", FRIEND_FILE + ".tmp" }) {
+            new java.io.File(f).delete();
+        }
     }
 
     private static void register(String nick) throws Exception {

@@ -2,27 +2,16 @@
 package client;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.GridLayout;
 
 import javax.swing.*;
-import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 import common.Protocol;
 
 public class GamePanel extends JPanel {
-
-    // 공통 글자 색상
-    private static final Color TEXT_COLOR =
-        new Color(35, 48, 66);
-
-    private static final Color ROLE_COLOR =
-        new Color(41, 85, 135);
 
     // 게임 모드 및 라운드 정보
     private final JLabel modeLabel =
@@ -72,217 +61,93 @@ public class GamePanel extends JPanel {
         new JPanel(new BorderLayout());
 
     // 타이머
+    private final JProgressBar timerBar = new JProgressBar();
     private Timer phaseTimer;
     private int remainingSeconds;
 
     public GamePanel() {
+        setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+        Theme.stylePanel(this);
+        setBorder(Theme.padding(Theme.PADDING));
 
-        setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(14, 14, 14, 14));
+        JLabel title = new JLabel("누가 라이어인가?");
+        Theme.styleTitle(title);
+        modeLabel.setFont(Theme.BUTTON_FONT);
+        roundLabel.setFont(Theme.BUTTON_FONT);
+        roundLabel.setForeground(Theme.PRIMARY);
 
-        // 게임 제목
-        JLabel titleLabel =
-            new JLabel("WHO'S LIAR? - 게임");
+        JPanel info = new JPanel(new FlowLayout(FlowLayout.CENTER, Theme.GAP, 0));
+        info.setOpaque(false);
+        info.add(modeLabel);
+        info.add(roundLabel);
 
-        titleLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 22)
-        );
+        timerLabel.setFont(Theme.TIMER_FONT);
+        timerLabel.setForeground(Theme.TEXT);
+        timerLabel.setBackground(Theme.DANGER);
+        timerLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        timerBar.setPreferredSize(new Dimension(160, 5));
+        timerBar.setForeground(Theme.PRIMARY);
+        timerBar.setBackground(Theme.BORDER);
+        timerBar.setBorderPainted(false);
+        timerBar.getAccessibleContext().setAccessibleName("남은 시간");
+        JPanel clock = new JPanel(new BorderLayout(0, 3));
+        clock.setOpaque(false);
+        clock.add(timerLabel, BorderLayout.CENTER);
+        clock.add(timerBar, BorderLayout.SOUTH);
 
-        titleLabel.setForeground(TEXT_COLOR);
+        JPanel header = new JPanel(new BorderLayout(Theme.GAP, Theme.GAP));
+        Theme.styleSurface(header);
+        header.setBackground(Theme.NAVY);
+        header.add(title, BorderLayout.WEST);
+        header.add(info, BorderLayout.CENTER);
+        header.add(clock, BorderLayout.EAST);
 
-        // 모드 및 라운드 정보
-        modeLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 16)
-        );
-
-        roundLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 16)
-        );
-
-        modeLabel.setForeground(TEXT_COLOR);
-        roundLabel.setForeground(TEXT_COLOR);
-
-        phaseLabel.setFont(
-            new Font("SansSerif", Font.PLAIN, 15)
-        );
-
-        // 역할 및 제시어 강조
-        myRoleLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 17)
-        );
-
-        myRoleLabel.setForeground(ROLE_COLOR);
-
-        // 타이머
-        timerLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 18)
-        );
-
-        timerLabel.setPreferredSize(
-            new Dimension(160, 32)
-        );
-
-        timerLabel.setForeground(TEXT_COLOR);
-
-        // 제목과 타이머
-        JPanel titleRow =
-            new JPanel(new BorderLayout(10, 0));
-
-        titleRow.add(
-            titleLabel,
-            BorderLayout.WEST
-        );
-
-        titleRow.add(
-            timerLabel,
-            BorderLayout.EAST
-        );
-
-        // 모드와 라운드를 한 줄로 배치
-        JPanel modeRow =
-            new JPanel(
-                new FlowLayout(
-                    FlowLayout.CENTER, 20, 0
-                )
-            );
-
-        modeRow.add(modeLabel);
-        modeRow.add(roundLabel);
-
-        // 현재 단계 및 역할 정보
-        JPanel roundInfo =
-            new JPanel(new GridLayout(3, 1, 0, 4));
-
-        roundInfo.add(modeRow);
-        roundInfo.add(phaseLabel);
-        roundInfo.add(myRoleLabel);
-
-        JPanel header =
-            new JPanel(new BorderLayout(0, 8));
-
-        header.add(titleRow, BorderLayout.NORTH);
-        header.add(roundInfo, BorderLayout.CENTER);
-
+        phaseLabel.setFont(Theme.BODY_FONT);
+        phaseLabel.setForeground(Theme.MUTED);
+        myRoleLabel.setFont(Theme.BUTTON_FONT);
+        myRoleLabel.setForeground(Theme.PRIMARY);
+        JPanel status = new JPanel(new FlowLayout(FlowLayout.CENTER, Theme.PADDING, 0));
+        status.setOpaque(false);
+        status.add(phaseLabel);
+        status.add(myRoleLabel);
+        header.add(status, BorderLayout.SOUTH);
         add(header, BorderLayout.NORTH);
 
-        // 왼쪽 점수판
-        JTable scoreTable =
-            new JTable(scoreModel);
+        JTable table = new JTable(scoreModel);
+        table.setEnabled(false);
+        table.setRowHeight(32);
+        table.setFillsViewportHeight(true);
+        table.setShowVerticalLines(false);
+        table.getTableHeader().setReorderingAllowed(false);
+        DefaultTableCellRenderer cells = new DefaultTableCellRenderer();
+        cells.setHorizontalAlignment(SwingConstants.CENTER);
+        table.setDefaultRenderer(Object.class, cells);
+        add(sidePanel("점수판", table, 180), BorderLayout.WEST);
 
-        scoreTable.setRowHeight(30);
-        scoreTable.setEnabled(false);
-        scoreTable.setFillsViewportHeight(true);
-
-        scoreTable.setFont(
-            new Font("SansSerif", Font.PLAIN, 14)
-        );
-
-        scoreTable.getTableHeader()
-            .setReorderingAllowed(false);
-
-        scoreTable.getTableHeader().setFont(
-            new Font("SansSerif", Font.BOLD, 13)
-        );
-
-        // 점수판 데이터 가운데 정렬
-        DefaultTableCellRenderer centerRenderer =
-            new DefaultTableCellRenderer();
-
-        centerRenderer.setHorizontalAlignment(
-            SwingConstants.CENTER
-        );
-
-        scoreTable.getColumnModel()
-            .getColumn(0)
-            .setCellRenderer(centerRenderer);
-
-        scoreTable.getColumnModel()
-            .getColumn(1)
-            .setCellRenderer(centerRenderer);
-
-        JPanel scorePanel =
-            new JPanel(new BorderLayout(5, 5));
-
-        scorePanel.setPreferredSize(
-            new Dimension(175, 0)
-        );
-
-        JLabel scoreTitle =
-            new JLabel("점수판", SwingConstants.CENTER);
-
-        scoreTitle.setFont(
-            new Font("SansSerif", Font.BOLD, 15)
-        );
-
-        scoreTitle.setForeground(TEXT_COLOR);
-
-        scorePanel.add(
-            scoreTitle,
-            BorderLayout.NORTH
-        );
-
-        scorePanel.add(
-            new JScrollPane(scoreTable),
-            BorderLayout.CENTER
-        );
-
-        add(scorePanel, BorderLayout.WEST);
-
-        // 중앙 게임 화면
-        stagePanel.setBorder(
-            new EmptyBorder(8, 8, 8, 8)
-        );
-
-        showStageText(
-            "서버에서 라운드 시작을 기다리고 있습니다."
-        );
-
+        Theme.styleSurface(stagePanel);
+        showStageText("서버에서 라운드 시작을 기다리고 있습니다.");
         add(stagePanel, BorderLayout.CENTER);
 
-        // 오른쪽 라운드 기록
         roundLogArea.setEditable(false);
         roundLogArea.setLineWrap(true);
         roundLogArea.setWrapStyleWord(true);
-
-        roundLogArea.setFont(
-            new Font("SansSerif", Font.PLAIN, 14)
-        );
-
-        roundLogArea.setBorder(
-            new EmptyBorder(6, 6, 6, 6)
-        );
-
-        JPanel logPanel =
-            new JPanel(new BorderLayout(5, 5));
-
-        logPanel.setPreferredSize(
-            new Dimension(225, 0)
-        );
-
-        JLabel logTitle =
-            new JLabel(
-                "라운드 기록",
-                SwingConstants.CENTER
-            );
-
-        logTitle.setFont(
-            new Font("SansSerif", Font.BOLD, 15)
-        );
-
-        logTitle.setForeground(TEXT_COLOR);
-
-        logPanel.add(
-            logTitle,
-            BorderLayout.NORTH
-        );
-
-        logPanel.add(
-            new JScrollPane(roundLogArea),
-            BorderLayout.CENTER
-        );
-
-        add(logPanel, BorderLayout.EAST);
+        Theme.styleTextArea(roundLogArea);
+        add(sidePanel("사건 기록", roundLogArea, 225), BorderLayout.EAST);
     }
+
+    private JPanel sidePanel(String heading, JComponent content, int width) {
+        JPanel panel = new JPanel(new BorderLayout(0, Theme.GAP));
+        Theme.styleSurface(panel);
+        panel.setPreferredSize(new Dimension(width, 0));
+        JLabel title = new JLabel(heading);
+        Theme.styleSection(title);
+        JScrollPane scroll = new JScrollPane(content);
+        Theme.styleScroll(scroll);
+        panel.add(title, BorderLayout.NORTH);
+        panel.add(scroll, BorderLayout.CENTER);
+        return panel;
+    }
+
 
     // 현재 게임 모드 표시
     public void setMode(String mode) {
@@ -418,6 +283,7 @@ public class GamePanel extends JPanel {
         remainingSeconds =
             Math.max(0, seconds);
 
+        timerBar.setMaximum(Math.max(1, remainingSeconds));
         updateTimerLabel();
 
         if (remainingSeconds > 0) {
@@ -446,19 +312,12 @@ public class GamePanel extends JPanel {
             "남은 시간: " + remainingSeconds + "초"
         );
 
-        // 종료 5초 전부터 강조
-        if (remainingSeconds <= 5
-                && remainingSeconds > 0) {
-
-            timerLabel.setForeground(
-                new Color(190, 55, 55)
-            );
-
-        } else {
-
-            timerLabel.setForeground(TEXT_COLOR);
-        }
+        boolean urgent = remainingSeconds > 0 && remainingSeconds <= 5;
+        timerLabel.setOpaque(urgent);
+        timerBar.setForeground(urgent ? Theme.DANGER : Theme.PRIMARY);
+        timerBar.setValue(remainingSeconds);
     }
+
 
     // 기존 타이머 종료
     public void stopPhaseTimer() {
@@ -492,9 +351,7 @@ public class GamePanel extends JPanel {
         JLabel label =
             new JLabel(message, SwingConstants.CENTER);
 
-        label.setFont(
-            new Font("SansSerif", Font.PLAIN, 17)
-        );
+        Theme.styleSection(label);
 
         stagePanel.add(
             label,
@@ -515,7 +372,9 @@ public class GamePanel extends JPanel {
         phaseLabel.setText("현재 단계: 준비 중");
         timerLabel.setText("남은 시간: -");
 
-        timerLabel.setForeground(TEXT_COLOR);
+        timerLabel.setOpaque(false);
+        timerBar.setForeground(Theme.PRIMARY);
+        timerBar.setValue(0);
 
         myRoleLabel.setText(
             "역할 및 제시어를 기다리는 중..."
@@ -535,6 +394,7 @@ public class GamePanel extends JPanel {
 
         SwingUtilities.invokeLater(() -> {
 
+            Theme.install();
             JFrame frame = new JFrame(
                 "Who's Liar - 게임 화면 미리보기"
             );
@@ -585,7 +445,7 @@ public class GamePanel extends JPanel {
             panel.showStageContent(cards);
 
             frame.setContentPane(panel);
-            frame.setSize(1200, 750);
+            frame.setSize(Theme.WINDOW_WIDTH, Theme.WINDOW_HEIGHT);
             frame.setResizable(false);
             frame.setLocationRelativeTo(null);
 

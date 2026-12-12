@@ -3,11 +3,10 @@ package client;
 
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
-import java.awt.Font;
+import java.awt.Dimension;
 import java.util.function.Consumer;
 
 import javax.swing.*;
-import javax.swing.border.EmptyBorder;
 
 import common.Protocol;
 
@@ -22,6 +21,9 @@ public class RoundOutcomePanel extends JPanel {
 
     private final JTextArea detailArea =
         new JTextArea();
+    private final JLabel detailTitle = new JLabel("사건 기록");
+    private final JTextArea scoresArea = new JTextArea();
+    private final JPanel scoresPanel = new JPanel(new BorderLayout(0, Theme.GAP));
 
     // 라이어 정답 입력
     private final JTextField guessField =
@@ -48,45 +50,37 @@ public class RoundOutcomePanel extends JPanel {
 
     public RoundOutcomePanel() {
 
-        setLayout(new BorderLayout(12, 12));
-        setBorder(new EmptyBorder(18, 18, 18, 18));
-
-        // 상단 제목
-        titleLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 25)
-        );
-
-        statusLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 18)
-        );
+        setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+        Theme.stylePanel(this);
+        setBorder(Theme.padding(Theme.GAP));
+        Theme.styleTitle(titleLabel);
+        statusLabel.setFont(Theme.BUTTON_FONT);
+        statusLabel.setForeground(Theme.PRIMARY);
 
         JPanel heading =
             new JPanel(new BorderLayout(0, 10));
 
+        Theme.styleSurface(heading);
+        heading.setBackground(Theme.NAVY);
         heading.add(titleLabel, BorderLayout.NORTH);
         heading.add(statusLabel, BorderLayout.SOUTH);
 
         add(heading, BorderLayout.NORTH);
 
         // 결과 표시 영역
-        detailArea.setEditable(false);
-        detailArea.setLineWrap(true);
-        detailArea.setWrapStyleWord(true);
-
-        detailArea.setFont(
-            new Font("SansSerif", Font.PLAIN, 19)
-        );
-
-        detailArea.setBorder(
-            new EmptyBorder(12, 12, 12, 12)
-        );
-
-        add(
-            new JScrollPane(detailArea),
-            BorderLayout.CENTER
-        );
+        JPanel record = new JPanel(new BorderLayout(0, Theme.GAP));
+        buildSection(record, detailTitle, detailArea);
+        buildSection(scoresPanel, new JLabel("획득 점수"), scoresArea);
+        scoresPanel.setPreferredSize(new Dimension(182, 0));
+        scoresPanel.setVisible(false);
+        add(record, BorderLayout.CENTER);
+        add(scoresPanel, BorderLayout.EAST);
 
         // 정답 입력 영역
+        Theme.styleInput(guessField);
+        Theme.styleButton(guessButton, Theme.ButtonType.PRIMARY);
+        guessField.getAccessibleContext().setAccessibleName("라이어 정답");
+        guessPanel.setOpaque(false);
         guessPanel.add(guessField, BorderLayout.CENTER);
         guessPanel.add(guessButton, BorderLayout.EAST);
 
@@ -97,6 +91,21 @@ public class RoundOutcomePanel extends JPanel {
         // 버튼과 Enter 키로 정답 제출
         guessButton.addActionListener(e -> submitGuess());
         guessField.addActionListener(e -> submitGuess());
+    }
+
+    private static void buildSection(JPanel section, JLabel title, JTextArea text) {
+        Theme.styleSurface(section);
+        Theme.styleSection(title);
+        text.setEditable(false);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        Theme.styleTextArea(text);
+        text.setBorder(null);
+        JScrollPane scroll = new JScrollPane(text);
+        Theme.styleScroll(scroll);
+        scroll.setBorder(null);
+        section.add(title, BorderLayout.NORTH);
+        section.add(scroll, BorderLayout.CENTER);
     }
 
     // 서버에 정답을 전송할 동작 연결
@@ -115,6 +124,8 @@ public class RoundOutcomePanel extends JPanel {
 
         stopGuess();
 
+        detailTitle.setText("투표 기록");
+        scoresPanel.setVisible(false);
         noAccused = Protocol.NONE.equals(accused);
         noVotes = noAccused && votes == 0;
 
@@ -190,6 +201,8 @@ public class RoundOutcomePanel extends JPanel {
 
         stopGuess();
 
+        detailTitle.setText("정답 확인");
+        scoresPanel.setVisible(false);
         titleLabel.setText(
             spyCaught
                 ? "라이어 공개 및 정답 기회"
@@ -306,7 +319,8 @@ public class RoundOutcomePanel extends JPanel {
         stopGuess();
         guessPanel.setVisible(false);
 
-        titleLabel.setText("라운드 결과");
+        titleLabel.setText("라운드 사건 보고서");
+        detailTitle.setText("정체와 제시어");
 
         StringBuilder result = new StringBuilder();
 
@@ -401,8 +415,9 @@ public class RoundOutcomePanel extends JPanel {
         }
 
         // 점수는 서버에서 계산한 값을 그대로 표시
-        result.append("\n[이번 라운드 획득 점수]\n")
-              .append(formatCounts(scoreChanges));
+        scoresArea.setText(formatCounts(scoreChanges));
+        scoresArea.setCaretPosition(0);
+        scoresPanel.setVisible(true);
 
         detailArea.setText(result.toString());
         detailArea.setCaretPosition(0);
@@ -573,6 +588,9 @@ public class RoundOutcomePanel extends JPanel {
         titleLabel.setText("라운드 결과 대기 중");
         statusLabel.setText(" ");
         detailArea.setText("");
+        detailTitle.setText("사건 기록");
+        scoresArea.setText("");
+        scoresPanel.setVisible(false);
 
         revalidate();
         repaint();
@@ -583,6 +601,7 @@ public class RoundOutcomePanel extends JPanel {
 
         SwingUtilities.invokeLater(() -> {
 
+            Theme.install();
             JFrame frame = new JFrame(
                 "Who's Liar - 모드별 결과 미리보기"
             );

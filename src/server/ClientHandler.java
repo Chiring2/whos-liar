@@ -276,6 +276,8 @@ public class ClientHandler implements Runnable {
 
         nickname = nick;
         send(Protocol.make(Protocol.LOGIN_OK, nick));
+        // 이걸 안 보내면 다시 로그인했을 때 클라이언트가 프로필 번호를 모른다 (5주차)
+        send(Protocol.make(Protocol.AVATAR_OK, String.valueOf(server.getAccountManager().getAvatar(nick))));
 
         // 친구 목록과 오프라인일 때 받은 친구 요청을 보내고, 접속 중인 친구들에게 내가 접속했음을 알린다 (5주차)
         send(server.friendListMessage(nick));
@@ -285,7 +287,7 @@ public class ClientHandler implements Runnable {
     // ===================== 마이페이지 (5주차, 현규) =====================
 
     /*
-     * 마이페이지 요청 처리. 데이터(전적, 닉네임, 프로필, 친구)는 계정 쪽(현재는 임시 MyPageStore)이 맡고,
+     * 마이페이지 요청 처리. 데이터(전적, 닉네임, 프로필, 친구)는 AccountManager(예린)가 맡고,
      * 여기서는 로비 확인, 결과 응답, 상대방에게 알림 보내기를 한다.
      * 로비에서만 받는 이유: 방·게임 안에서 닉네임이 바뀌면 방 참가자 목록·점수판·투표의 이름이 어긋난다 (5주차 회의 규칙)
      */
@@ -294,14 +296,14 @@ public class ClientHandler implements Runnable {
             sendError("마이페이지는 로비에서만 사용할 수 있습니다");
             return;
         }
-        MyPageStore store = server.getMyPage();
+        AccountManager store = server.getAccountManager();
         String[] v = Protocol.split(line, 3);
         String arg = (v.length < 2) ? "" : v[1].trim();
 
         switch (cmd) {
             case Protocol.RECORD_REQ: {
-                // [예린 AccountManager] getRecord(닉네임): {게임 수, 승리 수, 라이어 승리 수}
-                int[] r = server.getAccountManager().getRecord(nickname);
+                // 승률은 화면에서 계산한다
+                int[] r = store.getRecord(nickname);
                 if (r == null) {
                     r = new int[3];
                 }
@@ -347,9 +349,9 @@ public class ClientHandler implements Runnable {
             case Protocol.FRIEND_REMOVE: {
                 String error;
                 if (cmd.equals(Protocol.FRIEND_ACCEPT)) {
-                    error = store.accept(nickname, arg);
+                    error = store.acceptFriend(nickname, arg);
                 } else if (cmd.equals(Protocol.FRIEND_REJECT)) {
-                    error = store.reject(nickname, arg);
+                    error = store.rejectFriend(nickname, arg);
                 } else {
                     error = store.removeFriend(nickname, arg);
                 }
@@ -386,7 +388,7 @@ public class ClientHandler implements Runnable {
             send(Protocol.make(Protocol.NICK_CHANGE_FAIL, "이미 접속 중인 닉네임입니다"));
             return;
         }
-        String error = server.getMyPage().changeNickname(oldNick, pw, newNick);
+        String error = server.getAccountManager().changeNickname(oldNick, pw, newNick);
         if (error != null) {
             if (!newNick.equals(oldNick)) {
                 server.cancelRename(newNick, this);
@@ -732,14 +734,10 @@ public class ClientHandler implements Runnable {
 
     // 회원가입 규칙 검사 (2주차 회의 기준)
     private String checkRegisterFormat(String nick, String pw) {
-        if (nick.length() < 2 || nick.length() > 8) {
-            return "닉네임은 2~8자여야 합니다";
-        }
-        if (!nick.matches(Protocol.NICK_PATTERN)) {
-            return "닉네임은 한글·영문·숫자만 쓸 수 있습니다";
-        }
-        if (nick.equals(Protocol.NONE)) {
-            return "사용할 수 없는 닉네임입니다";
+        // 닉네임 변경에서도 같은 검사를 쓰려고 AccountManager로 옮겼다
+        String nickError = AccountManager.checkNicknameFormat(nick);
+        if (nickError != null) {
+            return nickError;
         }
         if (!pw.matches(Protocol.PW_PATTERN)) {
             return "비밀번호는 영문·숫자만 4~12자여야 합니다";

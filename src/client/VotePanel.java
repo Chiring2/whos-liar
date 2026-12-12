@@ -5,6 +5,9 @@ import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -15,7 +18,6 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 import javax.swing.*;
-import javax.swing.border.EmptyBorder;
 
 import common.Protocol;
 
@@ -56,23 +58,18 @@ public class VotePanel extends JPanel {
 
     public VotePanel() {
 
-        setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(10, 10, 10, 10));
+        setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+        Theme.stylePanel(this);
+        setBorder(Theme.padding(Theme.GAP));
 
         // 상단 투표 안내
-        statusLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 18)
-        );
-
-        voteInfoLabel.setFont(
-            new Font("SansSerif", Font.PLAIN, 14)
-        );
-
-        selectionLabel.setFont(
-            new Font("SansSerif", Font.PLAIN, 14)
-        );
+        Theme.styleTitle(statusLabel);
+        voteInfoLabel.setFont(Theme.BODY_FONT);
+        selectionLabel.setFont(Theme.BODY_FONT);
+        selectionLabel.setForeground(Theme.PRIMARY);
 
         JPanel topPanel = new JPanel();
+        topPanel.setOpaque(false);
 
         topPanel.setLayout(
             new BoxLayout(topPanel, BoxLayout.Y_AXIS)
@@ -102,6 +99,7 @@ public class VotePanel extends JPanel {
         JScrollPane candidatesScroll =
             new JScrollPane(candidatesPanel);
 
+        Theme.stylePanel(candidatesPanel);
         candidatesScroll.setBorder(null);
 
         candidatesScroll.getVerticalScrollBar()
@@ -118,13 +116,8 @@ public class VotePanel extends JPanel {
         resultsArea.setWrapStyleWord(true);
         resultsArea.setRows(5);
 
-        resultsArea.setFont(
-            new Font("SansSerif", Font.PLAIN, 15)
-        );
-
-        resultsArea.setBorder(
-            new EmptyBorder(8, 8, 8, 8)
-        );
+        Theme.styleTextArea(resultsArea);
+        Theme.styleScroll(resultsScroll);
 
         resultsScroll.setVisible(false);
 
@@ -201,18 +194,7 @@ public class VotePanel extends JPanel {
             final String candidate =
                 candidates.get(i);
 
-            JButton button =
-                new JButton(candidate);
-
-            button.setPreferredSize(
-                new Dimension(150, 70)
-            );
-
-            button.setFont(
-                new Font("SansSerif", Font.BOLD, 16)
-            );
-
-            button.setFocusPainted(false);
+            JButton button = new SuspectCard(candidate, i + 1);
             button.setEnabled(voting);
 
             button.addActionListener(e -> {
@@ -222,6 +204,9 @@ public class VotePanel extends JPanel {
                 }
 
                 selectedCandidate = candidate;
+                for (Component item : candidatesPanel.getComponents()) {
+                    if (item instanceof SuspectCard card) card.setSelected(card == button);
+                }
 
                 updateVoteInfo();
 
@@ -287,6 +272,47 @@ public class VotePanel extends JPanel {
         repaint();
     }
 
+    // 후보 카드의 번호와 내 지목 도장
+    private static final class SuspectCard extends JButton {
+        private final String fileNumber;
+
+        SuspectCard(String candidate, int number) {
+            super(candidate);
+            putClientProperty("html.disable", true);
+            fileNumber = String.format("용의자  %02d", number);
+            Theme.styleButton(this, Theme.ButtonType.SECONDARY);
+            setPreferredSize(new Dimension(232, 90));
+            setHorizontalAlignment(SwingConstants.LEFT);
+            setFont(Theme.font(Font.BOLD, 18));
+            setBorder(BorderFactory.createEmptyBorder(25, 16, 8, 62));
+            setToolTipText(candidate);
+        }
+
+        @Override protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setFont(Theme.SMALL_FONT);
+                g.setColor(Theme.MUTED);
+                g.drawString(fileNumber, 16, 23);
+                if (isSelected()) {
+                    g.setColor(Theme.DANGER);
+                    g.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, Theme.RADIUS, Theme.RADIUS);
+                    g.translate(getWidth() - 35, getHeight() / 2);
+                    g.rotate(Math.toRadians(-9));
+                    g.fillRoundRect(-22, -14, 44, 28, 4, 4);
+                    g.setColor(Theme.TEXT);
+                    g.drawRect(-19, -11, 38, 22);
+                    g.setFont(Theme.BUTTON_FONT);
+                    g.drawString("지목", -g.getFontMetrics().stringWidth("지목") / 2, 5);
+                }
+            } finally {
+                g.dispose();
+            }
+        }
+    }
+
     // 닉네임 목록의 빈 값과 중복 제거
     private Set<String> parseNames(String names) {
 
@@ -315,19 +341,13 @@ public class VotePanel extends JPanel {
         if (revote) {
 
             statusLabel.setText(
-                "<html><center>"
-                + "동점이라 다시 투표합니다.<br>"
-                + "동점자 중 한 명을 선택하세요."
-                + "</center></html>"
+                "동점 용의자 재지목"
             );
 
         } else {
 
             statusLabel.setText(
-                "<html><center>"
-                + "라이어로 의심되는 사람에게<br>"
-                + "투표하세요."
-                + "</center></html>"
+                "용의자 지목"
             );
         }
     }
@@ -359,7 +379,7 @@ public class VotePanel extends JPanel {
         if (selectedCandidate.isEmpty()) {
 
             selectionLabel.setText(
-                "아직 투표하지 않았습니다."
+                revote ? "동점자 중 한 명을 지목하세요." : "라이어로 의심되는 사람을 지목하세요."
             );
 
         } else {
@@ -587,6 +607,7 @@ public class VotePanel extends JPanel {
 
         SwingUtilities.invokeLater(() -> {
 
+            Theme.install();
             JFrame frame = new JFrame(
                 "Who's Liar - 투표 미리보기"
             );

@@ -51,11 +51,8 @@ public class Server {
     // 접속 순서 번호 (로그용)
     private final AtomicInteger connectionCount = new AtomicInteger(0);
 
-    // 계정 관리, 서버 전체에서 하나만 만들어 모든 ClientHandler가 같이 쓴다
-    private final AccountManager accountManager = new AccountManager("accounts.txt");
-
-    // 마이페이지 데이터 (5주차). 예린 AccountManager에 닉네임 변경·친구가 들어오기 전까지 쓰는 임시 버전
-    private final MyPageStore myPage = new MyPageStore(accountManager);
+    // 계정 관리, 서버 전체에서 하나만 만들어 모든 ClientHandler가 같이 쓴다 (5주차부터 친구·프로필도)
+    private final AccountManager accountManager;
 
     // 로비 방 목록 갱신 전용 스레드 (3주차, 최예린). 데몬이라 서버가 꺼질 때 같이 끝난다
     private final ExecutorService lobbyNotifier = Executors.newSingleThreadExecutor(r -> {
@@ -64,6 +61,15 @@ public class Server {
         return t;
     });
     private final AtomicBoolean lobbyUpdatePending = new AtomicBoolean(false);
+
+    public Server() {
+        this("accounts.txt", "friends.txt");
+    }
+
+    // 테스트가 실제 accounts.txt, friends.txt를 건드리지 않게 파일 이름을 받는 생성자를 따로 둔다
+    public Server(String accountsFile, String friendsFile) {
+        accountManager = new AccountManager(accountsFile, friendsFile);
+    }
 
     public static void main(String[] args) {
         new Server().start();
@@ -203,10 +209,6 @@ public class Server {
 
     // ===================== 친구 알림 (5주차) =====================
 
-    public MyPageStore getMyPage() {
-        return myPage;
-    }
-
     public boolean isOnline(String nickname) {
         return online.containsKey(nickname);
     }
@@ -214,11 +216,11 @@ public class Server {
     // /FRIEND_LIST|닉:ON,닉:OFF,…|받은요청1,받은요청2,…
     public String friendListMessage(String nickname) {
         List<String> parts = new ArrayList<>();
-        for (String f : myPage.friendsOf(nickname)) {
+        for (String f : accountManager.friendsOf(nickname)) {
             parts.add(f + Protocol.SCORE_SEP + (isOnline(f) ? Protocol.ON : Protocol.OFF));
         }
         return Protocol.make(Protocol.FRIEND_LIST, String.join(Protocol.LIST_SEP, parts),
-                String.join(Protocol.LIST_SEP, myPage.requestsTo(nickname)));
+                String.join(Protocol.LIST_SEP, accountManager.requestsTo(nickname)));
     }
 
     // 접속 중이면 친구 목록을 새로 보낸다. 오프라인이면 다음에 로그인할 때 받는다
@@ -234,7 +236,7 @@ public class Server {
         if (!running) {
             return;   // 서버를 끄는 중이면 어차피 모두 끊기므로 보내지 않는다
         }
-        for (String f : myPage.friendsOf(nickname)) {
+        for (String f : accountManager.friendsOf(nickname)) {
             sendFriendList(f);
         }
     }

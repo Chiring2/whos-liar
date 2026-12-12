@@ -108,3 +108,26 @@ src/test/AccountManagerTest.java AccountManager 단독 테스트
 - 방 번호는 `Server.issueRoomId()`로 받는다 (`incrementAndGet()`이라 첫 방이 1번)
 - 클라이언트: 서버가 `/ERROR`를 보내도 로그인 후에는 연결을 끊지 않고 안내창만 띄운다 (`MainFrame`)
 - 클라이언트: 로그인 화면에서 서버 주소(IP)를 입력할 수 있다. 같은 컴퓨터면 `localhost` 그대로 두면 된다
+
+## 5주차 마이페이지 데이터 (최예린)
+
+조현규 임시 `MyPageStore`(메모리 전용)를 지우고 `AccountManager`로 옮겼다. 서버 연결 코드는 그대로 두고 부르는 대상만 바꿈.
+
+- **전적:** `/RECORD_REQ` → `getRecord()` 값을 `/RECORD|게임수|승리수|라이어승리수`로 보냄
+- **닉네임 변경:** `changeNickname(옛닉, 비밀번호, 새닉)`
+  - 형식 검사는 가입과 같은 `AccountManager.checkNicknameFormat()` (가입 검사도 이걸 쓰도록 바꿈, 문구 그대로)
+  - 비밀번호 확인은 `login()`을 그대로 써서 5번 틀리면 30초 잠금도 똑같이 걸림
+  - 계정(솔트·해시)·전적·프로필·친구·받은/보낸 요청을 새 닉네임으로 옮기고 두 파일 모두 저장. 저장 실패 시 메모리도 되돌림
+  - 같은 닉네임으로 동시에 가입·변경: `register()`와 `changeNickname()`이 같은 잠금(synchronized)이라 하나만 성공. 접속 중인 닉네임은 서버가 접속자 목록에 먼저 잡아 둠(`reserveNickname`)
+- **프로필:** `getAvatar()` / `setAvatar()`. 계정 파일 7번째 칸. 예전 6칸(4주차)·3칸(3주차) 줄은 1번으로 읽음. 로그인 직후 서버가 `/AVATAR_OK|번호`를 보내서 다시 로그인해도 고른 그림이 보임
+- **친구:** `requestFriend / acceptFriend / rejectFriend / removeFriend / friendsOf / requestsTo / requestsFrom`
+  - 거절: 없는 닉네임, 나 자신, 이미 친구, 이미 보낸 요청
+  - 서로 요청(A→B 후 B→A)이면 바로 친구
+  - `friends.txt`에 따로 저장 (`F:닉1:닉2` 친구, `R:보낸사람:받은사람` 요청). 오프라인인 사람에게 보낸 요청도 남아 있다가 접속하면 친구 목록의 받은 요청 칸으로 감
+  - 없는 계정이 들어 있는 줄은 읽을 때 무시
+- `Server(계정파일, 친구파일)` 생성자 추가: 테스트가 실제 `accounts.txt`·`friends.txt`를 건드리지 않게
+- `friends.txt`도 `.gitignore`에 추가
+
+테스트
+- `java -cp out test.AccountManagerTest` → 113개 (45~113번이 5주차: 프로필, 친구·요청 저장·재시작, 오프라인 요청, 닉네임 변경 후 전적·친구·요청 이전, 동시 가입·변경)
+- `java -cp out test.MyPageFlowTest` → 38개 (8번 묶음 추가: 서버 재시작 후 새 닉네임·프로필·친구·오프라인 요청 유지)
