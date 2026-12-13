@@ -1,6 +1,7 @@
 
 package client;
 
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -12,7 +13,12 @@ import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JTextPane;
 import javax.swing.Timer;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.StyledDocument;
 
 public class EmojiBar extends JPanel {
 
@@ -35,6 +41,10 @@ public class EmojiBar extends JPanel {
     private final Consumer<String> onSend;
 
     private boolean active = false;
+
+    // Pretendard에는 이모지가 없어서 이모지 부분만 이 글꼴로 그린다 (윈도우 기본 이모지 글꼴)
+    static final Font EMOJI_FONT =
+        new Font("Segoe UI Emoji", Font.PLAIN, 18);
 
     // 대기실과 자유 채팅에서 공유하는 전송 제한
     public static class Cooldown {
@@ -116,25 +126,48 @@ public class EmojiBar extends JPanel {
         this.cooldown = cooldown;
         this.onSend = onSend;
 
+        // (6주차) 느와르 테마: 배경은 감싸는 패널 색을 그대로 쓰고, 버튼은 Theme의 보조 버튼 모양
+        setOpaque(false);
+
         setLayout(new FlowLayout(
-            FlowLayout.LEFT, 5, 4
+            FlowLayout.LEFT, 6, 4
         ));
 
-        add(new JLabel("이모티콘:"));
+        JLabel title = new JLabel("이모티콘");
+        Theme.styleHint(title);
+        add(title);
 
         // 이모티콘 버튼 생성
         for (int i = 0; i < EMOJIS.length; i++) {
 
             final String emoji = EMOJIS[i];
 
-            JButton button = new JButton(emoji);
+            JButton button = new JButton();
 
-            button.setFont(
-                new Font("Segoe UI Emoji", Font.PLAIN, 18)
+            Theme.styleButton(
+                button,
+                Theme.ButtonType.SECONDARY
+            );
+
+            // 이모지 글꼴이 없는 컴퓨터(리눅스·맥 일부)에서는 빈 네모 대신 글자로 보여 준다.
+            // 서버로 보내는 값은 어느 쪽이든 같은 이모티콘이다.
+            if (EMOJI_FONT.canDisplayUpTo(emoji) == -1) {
+
+                button.setText(emoji);
+                button.setFont(EMOJI_FONT);
+
+            } else {
+
+                button.setText(DESCRIPTIONS[i]);
+                button.setFont(Theme.SMALL_FONT);
+            }
+
+            button.setBorder(
+                javax.swing.BorderFactory.createEmptyBorder(2, 4, 2, 4)
             );
 
             button.setPreferredSize(
-                new Dimension(42, 32)
+                new Dimension(46, 34)
             );
 
             button.setMargin(
@@ -163,9 +196,7 @@ public class EmojiBar extends JPanel {
             add(button);
         }
 
-        cooldownLabel.setFont(
-            new Font("SansSerif", Font.PLAIN, 12)
-        );
+        Theme.styleHint(cooldownLabel);
 
         add(cooldownLabel);
 
@@ -196,6 +227,10 @@ public class EmojiBar extends JPanel {
             button.setEnabled(enabled);
         }
 
+        cooldownLabel.setForeground(
+            active && remaining > 0 ? Theme.PRIMARY : Theme.MUTED
+        );
+
         if (!active) {
 
             cooldownLabel.setText("전송 불가");
@@ -210,5 +245,61 @@ public class EmojiBar extends JPanel {
 
             cooldownLabel.setText("전송 가능");
         }
+    }
+
+    // (6주차) 채팅창에 한 줄을 덧붙인다. Pretendard로 못 그리는 글자(이모지)만 이모지 글꼴로 바꿔서
+    // 테마 글꼴을 쓰면서도 이모티콘이 빈 네모로 나오지 않게 한다. 대기실·자유 채팅이 같이 쓴다.
+    static void appendStyled(
+            JTextPane pane,
+            String text,
+            Font font,
+            Color color,
+            boolean bold) {
+
+        StyledDocument doc = pane.getStyledDocument();
+
+        int i = 0;
+
+        while (i < text.length()) {
+
+            boolean normal = canDraw(font, text.codePointAt(i));
+            int j = i;
+
+            while (j < text.length()
+                    && canDraw(font, text.codePointAt(j)) == normal) {
+
+                j += Character.charCount(text.codePointAt(j));
+            }
+
+            SimpleAttributeSet attr = new SimpleAttributeSet();
+
+            StyleConstants.setFontFamily(
+                attr,
+                normal ? font.getFamily() : EMOJI_FONT.getFamily()
+            );
+
+            StyleConstants.setFontSize(attr, font.getSize());
+            StyleConstants.setBold(attr, bold);
+            StyleConstants.setForeground(attr, color);
+
+            try {
+
+                doc.insertString(
+                    doc.getLength(),
+                    text.substring(i, j),
+                    attr
+                );
+
+            } catch (BadLocationException ignored) {
+                // 끝에 붙이기만 하므로 일어나지 않는다
+            }
+
+            i = j;
+        }
+    }
+
+    private static boolean canDraw(Font font, int codePoint) {
+
+        return codePoint < 0x2000 || font.canDisplay(codePoint);
     }
 }
