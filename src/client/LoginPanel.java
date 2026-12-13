@@ -1,23 +1,14 @@
-
 package client;
 
-import java.awt.Dimension;
-import java.awt.FlowLayout;
-import java.awt.Font;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
-
 import javax.swing.JButton;
-import javax.swing.JLabel;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextField;
-import javax.swing.SwingConstants;
-import javax.swing.border.EmptyBorder;
 
-public class LoginPanel extends JPanel {
+/**
+ * 로그인 화면. (6주차) 느와르 탐정 테마로 바꾸면서 왼쪽 키아트 + 오른쪽 '사건 서류철' 모양으로 그렸다.
+ * 그리는 부분은 PaperFormPanel이 맡고, 여기서는 입력값을 모아 서버로 보내는 일만 한다.
+ */
+public class LoginPanel extends PaperFormPanel {
 
     private final JTextField serverField;
     private final JTextField nicknameField;
@@ -26,153 +17,43 @@ public class LoginPanel extends JPanel {
     private final JButton registerButton;
 
     public LoginPanel(MainFrame mainFrame) {
+        this(mainFrame, new JTextField("localhost"), new JTextField(), new JPasswordField());
+    }
 
-        // 폼 전체를 창 중앙에 배치
-        setLayout(new GridBagLayout());
+    // 부모 생성자에 입력칸을 넘겨야 해서 칸을 먼저 만들어 받는다.
+    private LoginPanel(MainFrame mainFrame, JTextField server, JTextField nickname, JPasswordField password) {
+        super("CASE FILE · 접속 기록", "신원 조회", "수사에 참여할 요원의 신원을 확인합니다",
+            new String[] {"서버 주소", "요원명", "암호"},
+            new String[] {"SERVER", "NICKNAME", "PASSWORD"},
+            new String[] {"※ 요원명: 2~8자", "※ 암호: 영문·숫자 4~12자"},
+            "통 과", "ACCESS GRANTED",
+            server, nickname, password);
+        serverField = server;
+        nicknameField = nickname;
+        passwordField = password;
+        passwordField.setEchoChar('•');
 
-        JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(new EmptyBorder(20, 25, 20, 25));
+        loginButton = addMainButton("로그인");
+        registerButton = addFooterLink("처음 오셨나요?", "회원가입");
 
-        // 제목
-        JLabel titleLabel = new JLabel(
-            "WHO'S LIAR?", SwingConstants.CENTER
-        );
-        titleLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 28)
-        );
-
-        // 서버 주소
-        JLabel serverLabel = new JLabel(
-            "서버 주소", SwingConstants.CENTER
-        );
-
-        serverField = new JTextField("localhost", 26);
-        serverField.setPreferredSize(
-            new Dimension(460, 38)
-        );
-
-        // 닉네임
-        JLabel nicknameLabel = new JLabel(
-            "닉네임", SwingConstants.CENTER
-        );
-
-        nicknameField = new JTextField(26);
-        nicknameField.setPreferredSize(
-            new Dimension(460, 38)
-        );
-
-        // 비밀번호
-        JLabel passwordLabel = new JLabel(
-            "비밀번호", SwingConstants.CENTER
-        );
-
-        passwordField = new JPasswordField(26);
-        passwordField.setPreferredSize(
-            new Dimension(460, 38)
-        );
-
-        // 입력 규칙
-        JLabel ruleLabel = new JLabel(
-            "<html><center>"
-            + "닉네임: 한글(자음·모음 포함)·영문·숫자 2~8자 (NONE 불가, 대소문자 구분)"
-            + "<br>비밀번호: 영문·숫자 4~12자"
-            + "</center></html>",
-            SwingConstants.CENTER
-        );
-
-        ruleLabel.setFont(
-            new Font("SansSerif", Font.PLAIN, 12)
-        );
-
-        // 버튼
-        loginButton = new JButton("로그인");
-        registerButton = new JButton("회원가입");
-
-        // 로그인 버튼
-        loginButton.addActionListener(
-            e -> submitLogin(mainFrame)
-        );
-
-        // Enter 키 로그인
-        nicknameField.addActionListener(
-            e -> loginButton.doClick()
-        );
-
-        passwordField.addActionListener(
-            e -> loginButton.doClick()
-        );
+        loginButton.addActionListener(e -> submitLogin(mainFrame));
+        nicknameField.addActionListener(e -> loginButton.doClick());
+        passwordField.addActionListener(e -> loginButton.doClick());
 
         // 회원가입 화면 이동 (입력한 서버 주소를 회원가입에도 쓰도록 저장)
         registerButton.addActionListener(e -> {
             mainFrame.setServerHost(serverField.getText());
             mainFrame.showRegister();
         });
-
-        // 화면 배치
-        addRow(formPanel, titleLabel, 0, 0, 25);
-
-        addRow(formPanel, serverLabel, 1, 0, 3);
-        addRow(formPanel, serverField, 2, 0, 14);
-
-        addRow(formPanel, nicknameLabel, 3, 0, 3);
-        addRow(formPanel, nicknameField, 4, 0, 14);
-
-        addRow(formPanel, passwordLabel, 5, 0, 3);
-        addRow(formPanel, passwordField, 6, 0, 16);
-
-        addRow(formPanel, ruleLabel, 7, 0, 20);
-
-        addRow(formPanel, centerButton(loginButton), 8, 0, 8);
-        addRow(formPanel, centerButton(registerButton), 9, 0, 0);
-
-        add(formPanel);
-    }
-
-    
-    private static void addRow(
-            JPanel panel,
-            java.awt.Component item,
-            int row,
-            int top,
-            int bottom) {
-
-        GridBagConstraints c = new GridBagConstraints();
-
-        c.gridx = 0;
-        c.gridy = row;
-        c.weightx = 1.0;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.insets = new Insets(top, 0, bottom, 0);
-
-        panel.add(item, c);
-    }
-
-    
-    private static JPanel centerButton(JButton button) {
-
-        JPanel panel = new JPanel(
-            new FlowLayout(FlowLayout.CENTER, 0, 0)
-        );
-
-        panel.add(button);
-        return panel;
     }
 
     // 서버 로그인 요청
     private void submitLogin(MainFrame mainFrame) {
-
         String nickname = nicknameField.getText().trim();
-        String password = new String(
-            passwordField.getPassword()
-        );
+        String password = new String(passwordField.getPassword());
 
         if (nickname.isEmpty() || password.isEmpty()) {
-
-            JOptionPane.showMessageDialog(
-                this,
-                "닉네임과 비밀번호를 입력해주세요."
-            );
-
+            showError("닉네임과 비밀번호를 입력해주세요.");
             return;
         }
 
@@ -182,23 +63,38 @@ public class LoginPanel extends JPanel {
 
     // 회원가입 완료 후 닉네임 표시
     public void setNickname(String nickname) {
-
         nicknameField.setText(nickname);
         passwordField.setText("");
     }
 
     // 서버 요청 중 입력 방지
     public void setBusy(boolean busy) {
-
         serverField.setEnabled(!busy);
         nicknameField.setEnabled(!busy);
         passwordField.setEnabled(!busy);
-
         loginButton.setEnabled(!busy);
         registerButton.setEnabled(!busy);
+        loginButton.setText(busy ? "접속 중..." : "로그인");
+    }
 
-        loginButton.setText(
-            busy ? "접속 중..." : "로그인"
-        );
+    /**
+     * 실패 이유를 화면 안에 적고 폼을 흔든다.
+     * 예전에는 알림창을 띄웠는데, 매번 확인을 눌러야 해서 화면 안에서 알려 주도록 바꿨다.
+     */
+    public void showError(String message) {
+        // 서버가 보내는 실패 이유 문구로 어느 칸이 문제인지 짐작해서 그 칸 밑줄만 빨갛게 한다.
+        int field = 2;
+        if (message.contains("서버") || message.contains("연결")) {
+            field = 0;
+        } else if (message.contains("닉네임") && !message.contains("비밀번호")) {
+            field = 1;
+        }
+        showError(message, field);
+    }
+
+    /** 로그인 성공 시 "통과" 도장을 찍고, 잠깐 보여 준 다음 다음 화면으로 넘긴다. */
+    public void playSuccess(Runnable afterStamp) {
+        loginButton.setText("확인 완료");
+        playStamp(afterStamp);
     }
 }

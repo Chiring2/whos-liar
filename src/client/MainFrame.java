@@ -162,16 +162,27 @@ public class MainFrame extends JFrame {
     // 화면 전환
     // ==============================
 
+    // (6주차) 로그인 ↔ 회원가입은 키아트는 그대로 두고 오른쪽 서류만 넘기는 것처럼 보이게 한다.
     public void showLogin() {
+
+        boolean fromRegister = "REGISTER".equals(currentScreen);
+        java.awt.image.BufferedImage page =
+            fromRegister ? registerPanel.snapshotPaper() : null;
 
         currentScreen = "LOGIN";
         cardLayout.show(mainPanel, "LOGIN");
+        loginPanel.playPageTurn(page);
     }
 
     public void showRegister() {
 
+        boolean fromLogin = "LOGIN".equals(currentScreen);
+        java.awt.image.BufferedImage page =
+            fromLogin ? loginPanel.snapshotPaper() : null;
+
         currentScreen = "REGISTER";
         cardLayout.show(mainPanel, "REGISTER");
+        registerPanel.playPageTurn(page);
     }
 
     // 로비가 만든 버튼과 내 정보 라벨을 재배치해 기존 액션과 갱신 대상을 유지한다.
@@ -318,12 +329,12 @@ public class MainFrame extends JFrame {
             name.putClientProperty("html.disable", true);
             name.setText(table.getValueAt(row, 1).toString());
             Theme.styleSection(name);
-            if (playing) name.setForeground(Theme.MUTED);
+            name.setForeground(playing ? Theme.MUTED : PaperFormPanel.INK);
             name.setToolTipText(name.getText());
             JLabel details = new JLabel(table.getValueAt(row, 2) + "명  ·  " + state
                 + "  ·  " + table.getValueAt(row, 4));
             details.setFont(Theme.BODY_FONT);
-            details.setForeground(Theme.MUTED);
+            details.setForeground(playing ? Theme.MUTED : PaperFormPanel.INK_SUB);
             JButton enter = Theme.button("입장", Theme.ButtonType.SECONDARY);
             enter.getAccessibleContext().setAccessibleName(id + "번 방 입장");
             enter.setEnabled(!playing);
@@ -343,6 +354,7 @@ public class MainFrame extends JFrame {
             bottom.add(enter, BorderLayout.EAST);
             JPanel body = new JPanel(new BorderLayout(0, Theme.GAP));
             Theme.styleSurface(body);
+            if (!playing) body.setBackground(PaperFormPanel.PAPER);
             JPanel firstLine = new JPanel(new BorderLayout(8, 0));
             firstLine.setOpaque(false);
             firstLine.add(name, BorderLayout.CENTER);
@@ -350,7 +362,7 @@ public class MainFrame extends JFrame {
             JLabel badge = new JLabel(mode == null ? "모드 · 입장 후 확인"
                 : WaitingRoomPanel.getModeName(mode) + " 모드");
             Theme.styleHint(badge);
-            badge.setForeground(Theme.PRIMARY);
+            badge.setForeground(playing ? Theme.PRIMARY : PaperFormPanel.INK_BRASS);
             firstLine.add(badge, BorderLayout.EAST);
             body.add(firstLine, BorderLayout.NORTH);
             body.add(bottom, BorderLayout.SOUTH);
@@ -533,12 +545,28 @@ public class MainFrame extends JFrame {
 
     private void requestFailed(String reason) {
 
+        boolean wasLogin = Protocol.LOGIN.equals(pendingAction);
+        boolean wasRegister = Protocol.REGISTER.equals(pendingAction);
+
         connection.close();
 
         loginPanel.setBusy(false);
         registerPanel.setBusy(false);
 
         pendingAction = "";
+
+        // 로그인·회원가입 실패는 알림창 대신 그 화면 안에서 흔들림과 빨간 문구로 알린다.
+        if (wasLogin) {
+
+            loginPanel.showError(reason);
+            return;
+        }
+
+        if (wasRegister) {
+
+            registerPanel.showError(reason);
+            return;
+        }
 
         JOptionPane.showMessageDialog(
             this,
@@ -573,10 +601,16 @@ public class MainFrame extends JFrame {
                 lobbyPanel.setMyInfo(detail, myAvatar);
                 pendingAction = "";
 
-                loginPanel.setBusy(false);
+                // 도장 연출이 끝난 뒤 로비로 넘어간다. 그 사이에 연결이 끊기면 로비로 가지 않는다.
+                loginPanel.playSuccess(() -> {
 
-                showLobby();
-                requestRoomList();
+                    loginPanel.setBusy(false);
+
+                    if (!connection.isConnected()) return;
+
+                    showLobby();
+                    requestRoomList();
+                });
 
                 break;
 
@@ -595,19 +629,16 @@ public class MainFrame extends JFrame {
                 connection.close();
                 pendingAction = "";
 
-                registerPanel.setBusy(false);
-                registerPanel.clearFields();
+                // 알림창 대신 "등록" 도장을 보여 주고, 닉네임을 채운 로그인 서류로 넘긴다.
+                final String registered = pendingNickname;
 
-                loginPanel.setNickname(
-                    pendingNickname
-                );
+                registerPanel.playSuccess(() -> {
 
-                showLogin();
-
-                JOptionPane.showMessageDialog(
-                    this,
-                    "회원가입이 완료되었습니다. 로그인해주세요."
-                );
+                    registerPanel.setBusy(false);
+                    registerPanel.clearFields();
+                    loginPanel.setNickname(registered);
+                    showLogin();
+                });
 
                 break;
 

@@ -154,7 +154,7 @@ public class CardSelectionPanel extends JPanel {
 
             final int number = i + 1;
 
-            JButton button = Theme.button("파일 열기", Theme.ButtonType.SECONDARY);
+            JButton button = new PaperCard("파일 열기");
             button.getAccessibleContext().setAccessibleName(number + "번 파일 열기");
 
             button.setPreferredSize(

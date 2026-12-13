@@ -70,6 +70,10 @@ public class RoundOutcomePanel extends JPanel {
         // 결과 표시 영역
         JPanel record = new JPanel(new BorderLayout(0, Theme.GAP));
         buildSection(record, detailTitle, detailArea);
+        record.setBackground(PaperFormPanel.PAPER);
+        detailTitle.setForeground(PaperFormPanel.INK_BRASS);
+        detailArea.setBackground(PaperFormPanel.PAPER);
+        detailArea.setForeground(PaperFormPanel.INK);
         buildSection(scoresPanel, new JLabel("획득 점수"), scoresArea);
         scoresPanel.setPreferredSize(new Dimension(182, 0));
         scoresPanel.setVisible(false);

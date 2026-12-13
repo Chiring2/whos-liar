@@ -132,6 +132,8 @@ public class GamePanel extends JPanel {
         roundLogArea.setLineWrap(true);
         roundLogArea.setWrapStyleWord(true);
         Theme.styleTextArea(roundLogArea);
+        roundLogArea.setBackground(PaperFormPanel.PAPER);
+        roundLogArea.setForeground(PaperFormPanel.INK);
         add(sidePanel("사건 기록", roundLogArea, 225), BorderLayout.EAST);
     }
 

@@ -273,14 +273,14 @@ public class VotePanel extends JPanel {
     }
 
     // 후보 카드의 번호와 내 지목 도장
-    private static final class SuspectCard extends JButton {
+    private static final class SuspectCard extends PaperCard {
         private final String fileNumber;
 
         SuspectCard(String candidate, int number) {
             super(candidate);
             putClientProperty("html.disable", true);
             fileNumber = String.format("용의자  %02d", number);
-            Theme.styleButton(this, Theme.ButtonType.SECONDARY);
+
             setPreferredSize(new Dimension(232, 90));
             setHorizontalAlignment(SwingConstants.LEFT);
             setFont(Theme.font(Font.BOLD, 18));
@@ -294,7 +294,7 @@ public class VotePanel extends JPanel {
             try {
                 g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 g.setFont(Theme.SMALL_FONT);
-                g.setColor(Theme.MUTED);
+                g.setColor(isEnabled() ? PaperFormPanel.INK_SUB : Theme.MUTED);
                 g.drawString(fileNumber, 16, 23);
                 if (isSelected()) {
                     g.setColor(Theme.DANGER);
