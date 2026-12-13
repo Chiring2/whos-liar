@@ -246,8 +246,8 @@ public class FreeChatPanel extends JPanel {
 
         if (message.length() > Protocol.MAX_TEXT) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "채팅 안내",
                 "채팅은 100자 이내로 입력해주세요."
             );
 

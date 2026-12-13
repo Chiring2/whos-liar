@@ -19,7 +19,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.SwingConstants;
 import java.awt.FlowLayout;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
@@ -568,8 +567,8 @@ public class MainFrame extends JFrame {
             return;
         }
 
-        JOptionPane.showMessageDialog(
-            this,
+        GameDialog.notice(
+            this, "연결 안내",
             reason
         );
     }
@@ -694,11 +693,7 @@ public class MainFrame extends JFrame {
                 break;
             case Protocol.FRIEND_REQUEST:
                 myPagePanel.addRequest(detail);
-                JOptionPane pane = new JOptionPane(detail + "님의 친구 요청이 도착했습니다.",
-                    JOptionPane.INFORMATION_MESSAGE);
-                javax.swing.JDialog notice = pane.createDialog(this, "친구 요청");
-                notice.setModal(false);
-                notice.setVisible(true);
+                GameDialog.friendRequest(this, detail);
                 break;
 
             // 로비 방 목록
@@ -725,8 +720,8 @@ public class MainFrame extends JFrame {
             // 방 입장 실패
             case Protocol.ROOM_JOIN_FAIL:
 
-                JOptionPane.showMessageDialog(
-                    this,
+                GameDialog.notice(
+                    this, "방 입장 안내",
                     "방 입장 실패: " + detail
                 );
 
@@ -851,12 +846,7 @@ public class MainFrame extends JFrame {
                     if (detail.contains("중단")
                             || detail.contains("종료")) {
 
-                        JOptionPane.showMessageDialog(
-                            this,
-                            detail,
-                            "게임 안내",
-                            JOptionPane.INFORMATION_MESSAGE
-                        );
+                        GameDialog.notice(this, detail);
                     }
                 }
 
@@ -1526,8 +1516,8 @@ public class MainFrame extends JFrame {
 
                 if (pendingAction.isEmpty()) {
 
-                    JOptionPane.showMessageDialog(
-                        this,
+                    GameDialog.notice(
+                        this, "연결 안내",
                         "서버 오류: " + detail
                     );
 
@@ -1648,8 +1638,8 @@ public class MainFrame extends JFrame {
             showLogin();
         }
 
-        JOptionPane.showMessageDialog(
-            this,
+        GameDialog.notice(
+            this, "연결 안내",
             reason
         );
     }
@@ -1684,8 +1674,8 @@ public class MainFrame extends JFrame {
 
         } catch (IOException e) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "연결 안내",
                 "방 생성 요청 실패: " + e.getMessage()
             );
 
@@ -1709,8 +1699,8 @@ public class MainFrame extends JFrame {
 
         } catch (IOException e) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "방 입장 안내",
                 "방 입장 요청 실패: " + e.getMessage()
             );
         }
@@ -1777,8 +1767,8 @@ public class MainFrame extends JFrame {
 
         } catch (IOException e) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "연결 안내",
                 "서버 요청 실패: " + e.getMessage()
             );
         }
@@ -1866,8 +1856,8 @@ public class MainFrame extends JFrame {
 
         } catch (IOException e) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "연결 안내",
                 "방 목록 요청 실패: " + e.getMessage()
             );
         }

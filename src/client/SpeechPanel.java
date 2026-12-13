@@ -149,8 +149,8 @@ public class SpeechPanel extends JPanel {
 
         if (message.isEmpty()) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "발언 안내",
                 "발언 내용을 입력해주세요."
             );
 
@@ -159,8 +159,8 @@ public class SpeechPanel extends JPanel {
 
         if (message.length() > Protocol.MAX_TEXT) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "발언 안내",
                 "발언은 100자 이내로 입력해주세요."
             );
 

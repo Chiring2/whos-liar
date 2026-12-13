@@ -339,8 +339,8 @@ public class CreateRoomDialog extends JDialog {
                 || title.contains("\n")
                 || title.contains("\r")) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "방 설정 확인",
                 "방 제목은 1~20자이며 "
                 + "쉼표(,), |, ; 기호를 사용할 수 없습니다."
             );
@@ -357,8 +357,8 @@ public class CreateRoomDialog extends JDialog {
 
         } catch (ParseException e) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "방 설정 확인",
                 "인원·라운드·제한시간에 숫자를 입력해주세요."
             );
 
@@ -379,8 +379,8 @@ public class CreateRoomDialog extends JDialog {
                 || rounds < 1 || rounds > 10
                 || seconds < 10 || seconds > 60) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "방 설정 확인",
                 "방 설정 범위를 확인해주세요."
             );
 
@@ -393,8 +393,8 @@ public class CreateRoomDialog extends JDialog {
         if (Protocol.MODE_SPY.equals(mode)
                 && maxPlayers < 4) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "방 설정 확인",
                 "스파이 모드는 최대 인원을 "
                 + "4명 이상으로 설정해야 합니다."
             );
@@ -411,8 +411,8 @@ public class CreateRoomDialog extends JDialog {
         if (!password.isEmpty()
                 && !password.matches("[0-9]{4}")) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "방 설정 확인",
                 "비밀번호는 빈칸 또는 숫자 4자리여야 합니다."
             );
 

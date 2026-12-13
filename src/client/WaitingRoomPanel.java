@@ -252,8 +252,8 @@ public class WaitingRoomPanel extends JPanel {
 
             } else {
 
-                JOptionPane.showMessageDialog(
-                    this,
+                GameDialog.notice(
+                    this, "대기실 안내",
                     "방 나가기는 서버 연동 후 사용할 수 있습니다."
                 );
             }
@@ -592,8 +592,8 @@ public class WaitingRoomPanel extends JPanel {
 
         if (message.length() > Protocol.MAX_TEXT) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "대기실 안내",
                 "채팅은 100자 이내로 입력해주세요."
             );
 
@@ -602,8 +602,8 @@ public class WaitingRoomPanel extends JPanel {
 
         if (onChat == null) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "대기실 안내",
                 "채팅은 서버 연동 후 사용할 수 있습니다."
             );
 

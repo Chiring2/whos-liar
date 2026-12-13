@@ -521,8 +521,8 @@ public class RoundOutcomePanel extends JPanel {
 
         if (answer.isEmpty()) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "정답 입력 안내",
                 "정답을 입력해주세요."
             );
 
@@ -531,8 +531,8 @@ public class RoundOutcomePanel extends JPanel {
 
         if (answer.length() > Protocol.MAX_TEXT) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "정답 입력 안내",
                 "정답은 100자 이내로 입력해주세요."
             );
 
