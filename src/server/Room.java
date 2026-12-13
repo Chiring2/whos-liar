@@ -199,10 +199,10 @@ public class Room {
 
     // ===================== 프로토콜 문자열 =====================
 
-    // /ROOM_LIST 한 칸 형식: 방번호,제목,현재/최대,상태,비번여부  예) 1,같이 해요,3/6,WAIT,N
+    // /ROOM_LIST 한 칸 형식: 방번호,제목,현재/최대,상태,비번여부,모드
     public synchronized String toListString() {
         return id + "," + title + "," + players.size() + "/" + maxPlayers + ","
-                + state + "," + (password.isEmpty() ? "N" : "Y");
+                + state + "," + (password.isEmpty() ? "N" : "Y") + "," + mode;
     }
 
     // /ROOM_INFO 값: 제목|최대인원|라운드|제한시간|모드|방장  예) 같이 해요|6|3|30|NORMAL|예린

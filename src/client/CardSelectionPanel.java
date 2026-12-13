@@ -4,22 +4,20 @@ package client;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
 import java.awt.GridLayout;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.util.function.Consumer;
 
 import javax.swing.*;
-import javax.swing.border.EmptyBorder;
 
 import common.Protocol;
 
 public class CardSelectionPanel extends JPanel {
 
     // 카드 크기 및 간격
-    private static final int CARD_WIDTH = 100;
-    private static final int CARD_HEIGHT = 125;
+    private static final int CARD_WIDTH = 124;
+    private static final int CARD_HEIGHT = 94;
     private static final int CARD_GAP = 10;
 
     private final JPanel cardsPanel =
@@ -46,6 +44,7 @@ public class CardSelectionPanel extends JPanel {
 
     private final JLabel hintLabel =
         new JLabel(" ", SwingConstants.CENTER);
+    private final JPanel rolePanel = new JPanel(new BorderLayout(0, 4));
 
     // 카드 선택 상태
     private JButton[] cardButtons = new JButton[0];
@@ -60,22 +59,19 @@ public class CardSelectionPanel extends JPanel {
 
     public CardSelectionPanel() {
 
-        setLayout(new BorderLayout(8, 8));
-        setBorder(new EmptyBorder(8, 8, 8, 8));
+        setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+        Theme.stylePanel(this);
+        setBorder(Theme.padding(Theme.GAP));
 
         // 상단 제목
         JLabel titleLabel = new JLabel(
-            "카드 선택",
+            "사건 파일 선택",
             SwingConstants.CENTER
         );
 
-        titleLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 21)
-        );
-
-        statusLabel.setFont(
-            new Font("SansSerif", Font.PLAIN, 13)
-        );
+        Theme.styleTitle(titleLabel);
+        statusLabel.setFont(Theme.BODY_FONT);
+        statusLabel.setForeground(Theme.MUTED);
 
         JPanel topPanel =
             new JPanel(new BorderLayout(0, 6));
@@ -87,7 +83,9 @@ public class CardSelectionPanel extends JPanel {
 
         // 중앙 카드 선택 영역
         cardsWrapper.add(cardsPanel);
-
+        Theme.stylePanel(cardsWrapper);
+        cardsPanel.setOpaque(false);
+        Theme.styleScroll(cardsScrollPane);
         cardsScrollPane.setBorder(null);
 
         cardsScrollPane.getVerticalScrollBar()
@@ -108,16 +106,11 @@ public class CardSelectionPanel extends JPanel {
         );
 
         // 하단 역할 및 제시어
-        roleLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 17)
-        );
-
-        hintLabel.setFont(
-            new Font("SansSerif", Font.PLAIN, 14)
-        );
-
-        JPanel rolePanel =
-            new JPanel(new BorderLayout(0, 4));
+        Theme.styleSection(roleLabel);
+        roleLabel.setForeground(Theme.PRIMARY);
+        hintLabel.setFont(Theme.BODY_FONT);
+        Theme.styleSurface(rolePanel);
+        rolePanel.setVisible(false);
 
         rolePanel.add(roleLabel, BorderLayout.NORTH);
         rolePanel.add(hintLabel, BorderLayout.SOUTH);
@@ -147,14 +140,13 @@ public class CardSelectionPanel extends JPanel {
         taken = new boolean[cardCount];
 
         cardsPanel.removeAll();
+        rolePanel.setVisible(false);
 
         roleLabel.setText(" ");
         hintLabel.setText(" ");
 
         statusLabel.setText(
-            "<html><center>카드를 한 장 선택하세요.<br>"
-            + "선택된 카드는 다시 고를 수 없습니다."
-            + "</center></html>"
+            "아직 열리지 않은 파일을 한 장 선택하세요."
         );
 
         // 참가자 수만큼 카드 생성
@@ -162,25 +154,34 @@ public class CardSelectionPanel extends JPanel {
 
             final int number = i + 1;
 
-            JButton button =
-                new JButton("카드 " + number);
+            JButton button = new PaperCard("파일 열기");
+            button.getAccessibleContext().setAccessibleName(number + "번 파일 열기");
 
             button.setPreferredSize(
                 new Dimension(CARD_WIDTH, CARD_HEIGHT)
             );
 
-            button.setFont(
-                new Font("SansSerif", Font.BOLD, 15)
-            );
-
-            button.setFocusPainted(false);
+            button.setFont(Theme.BUTTON_FONT);
 
             button.addActionListener(
                 e -> selectCard(number)
             );
 
             cardButtons[i] = button;
-            cardsPanel.add(button);
+            JLabel tab = new JLabel(String.format("CASE %02d", number));
+            tab.setFont(Theme.BUTTON_FONT);
+            tab.setForeground(Theme.TEXT);
+            tab.setBackground(Theme.SELECTION);
+            tab.setOpaque(true);
+            tab.setBorder(BorderFactory.createEmptyBorder(3, 9, 3, 9));
+            JPanel tabRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            tabRow.setOpaque(false);
+            tabRow.add(tab);
+            JPanel folder = new JPanel(new BorderLayout());
+            folder.setOpaque(false);
+            folder.add(tabRow, BorderLayout.NORTH);
+            folder.add(button, BorderLayout.CENTER);
+            cardsPanel.add(folder);
         }
 
         cardsPanel.revalidate();
@@ -286,8 +287,7 @@ public class CardSelectionPanel extends JPanel {
         taken[number - 1] = true;
 
         cardButtons[number - 1].setText(
-            "<html><center>카드 " + number
-            + "<br>선택됨</center></html>"
+            "선택 완료"
         );
 
         cardButtons[number - 1].setToolTipText(
@@ -306,6 +306,7 @@ public class CardSelectionPanel extends JPanel {
             String value) {
 
         roleReceived = true;
+        rolePanel.setVisible(true);
         requestPending = false;
 
         statusLabel.setText(
@@ -397,6 +398,7 @@ public class CardSelectionPanel extends JPanel {
 
         SwingUtilities.invokeLater(() -> {
 
+            Theme.install();
             JFrame frame = new JFrame(
                 "Who's Liar - 카드 선택 미리보기"
             );

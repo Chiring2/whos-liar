@@ -18,7 +18,7 @@ public class SpeechPanel extends JPanel {
                    SwingConstants.CENTER);
 
     // 발언 기록
-    private final JTextArea speechArea = new JTextArea();
+    private final JTextPane speechArea = new JTextPane();
 
     // 발언 입력
     private final JTextField speechField = new JTextField();
@@ -33,27 +33,32 @@ public class SpeechPanel extends JPanel {
 
     public SpeechPanel() {
 
-        setLayout(new BorderLayout(12, 12));
-        setBorder(new EmptyBorder(18, 18, 18, 18));
+        setOpaque(false);
+        setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+        setBorder(Theme.padding(Theme.GAP));
 
         // 상단 발언자 표시
-        speakerLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 22)
-        );
-
-        add(speakerLabel, BorderLayout.NORTH);
+        JLabel title = new JLabel("차례 발언", SwingConstants.CENTER);
+        Theme.styleSection(title);
+        speakerLabel.setFont(Theme.BODY_FONT);
+        speakerLabel.setForeground(Theme.MUTED);
+        JPanel heading = new JPanel(new BorderLayout(0, 4));
+        heading.setOpaque(false);
+        heading.add(title, BorderLayout.NORTH);
+        heading.add(speakerLabel, BorderLayout.CENTER);
+        add(heading, BorderLayout.NORTH);
 
         // 중앙 발언 기록
         speechArea.setEditable(false);
-        speechArea.setLineWrap(true);
-        speechArea.setWrapStyleWord(true);
-        speechArea.setFont(
-            new Font("SansSerif", Font.PLAIN, 16)
-        );
+        speechArea.setBackground(PaperFormPanel.PAPER);
+        speechArea.setForeground(PaperFormPanel.INK);
+        speechArea.setBorder(new EmptyBorder(12, 14, 12, 14));
 
         JScrollPane scrollPane =
             new JScrollPane(speechArea);
 
+        Theme.styleScroll(scrollPane);
+        scrollPane.getViewport().setBackground(PaperFormPanel.PAPER);
         add(scrollPane, BorderLayout.CENTER);
 
         // 하단 입력창
@@ -61,6 +66,9 @@ public class SpeechPanel extends JPanel {
             new BorderLayout(8, 0)
         );
 
+        inputPanel.setOpaque(false);
+        Theme.styleInput(speechField);
+        Theme.styleButton(sendButton, Theme.ButtonType.PRIMARY);
         inputPanel.add(
             speechField, BorderLayout.CENTER
         );
@@ -120,9 +128,10 @@ public class SpeechPanel extends JPanel {
             String nickname,
             String message) {
 
-        speechArea.append(
-            "[" + nickname + "] " + message + "\n"
-        );
+        EmojiBar.appendStyled(speechArea, nickname + "  ", Theme.font(Font.BOLD, 15),
+            PaperFormPanel.INK_BRASS, true);
+        EmojiBar.appendStyled(speechArea, message + "\n", Theme.font(Font.PLAIN, 15),
+            PaperFormPanel.INK, false);
 
         speechArea.setCaretPosition(
             speechArea.getDocument().getLength()
@@ -198,6 +207,7 @@ public class SpeechPanel extends JPanel {
 
         SwingUtilities.invokeLater(() -> {
 
+            Theme.install();
             JFrame frame = new JFrame(
                 "Who's Liar - 발언 화면 미리보기"
             );
