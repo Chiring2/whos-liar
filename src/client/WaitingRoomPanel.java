@@ -2,6 +2,7 @@
 package client;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -36,7 +37,18 @@ public class WaitingRoomPanel extends JPanel {
     private final DefaultListModel<String> playerModel =
         new DefaultListModel<>();
 
-    private final JTextArea chatArea = new JTextArea();
+    // 이모지를 같이 그리려고 글꼴을 글자마다 바꿀 수 있는 JTextPane을 쓴다
+    private final JTextPane chatArea = new JTextPane();
+
+    // (6주차) 화면 표시용: 참가자 목록에 방장 표시와 인원 수를 보여 주려고 기억해 둔다
+    private final JList<String> playerList =
+        new JList<>(playerModel);
+
+    private final JLabel playersTitle =
+        new JLabel("참가자");
+
+    private String hostName = "";
+    private int maxPlayers = 0;
     private final JTextField chatField = new JTextField();
 
     private final JButton startButton =
@@ -64,87 +76,118 @@ public class WaitingRoomPanel extends JPanel {
     public WaitingRoomPanel(
             EmojiBar.Cooldown cooldown) {
 
-        setLayout(new BorderLayout(12, 12));
-        setBorder(new EmptyBorder(18, 18, 18, 18));
+        // (6주차) 느와르 테마. 배치와 동작은 그대로 두고 색·글꼴·테두리만 Theme에 맞췄다.
+        setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+        setBorder(Theme.padding(Theme.PADDING));
+        Theme.stylePanel(this);
 
-        // 상단 방 정보
-        titleLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 25)
-        );
+        // 상단 방 정보 (게임 화면 상단 바와 같은 어두운 띠)
+        Theme.styleTitle(titleLabel);
+        Theme.styleHint(infoLabel);
 
-        countdownLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 22)
-        );
+        countdownLabel.setFont(Theme.TIMER_FONT);
+        countdownLabel.setForeground(Theme.PRIMARY);
+
+        JPanel titleBox =
+            new JPanel(new BorderLayout(0, 4));
+
+        titleBox.setOpaque(false);
+        titleBox.add(titleLabel, BorderLayout.NORTH);
+        titleBox.add(infoLabel, BorderLayout.SOUTH);
+
+        JLabel logo = new JLabel("WHO'S LIAR");
+        logo.setFont(Theme.titleFont(Font.PLAIN, 15));
+        logo.setForeground(Theme.MUTED);
 
         JPanel top =
-            new JPanel(new BorderLayout(0, 6));
+            new JPanel(new BorderLayout(Theme.GAP, 0));
 
-        top.add(titleLabel, BorderLayout.NORTH);
+        Theme.styleSurface(top);
+        top.setBackground(Theme.NAVY);
+
+        top.add(titleBox, BorderLayout.WEST);
         top.add(countdownLabel, BorderLayout.CENTER);
-        top.add(infoLabel, BorderLayout.SOUTH);
+        top.add(logo, BorderLayout.EAST);
 
         add(top, BorderLayout.NORTH);
 
         // 왼쪽 참가자 목록
         JPanel players =
-            new JPanel(new BorderLayout(5, 5));
+            new JPanel(new BorderLayout(0, 8));
+
+        Theme.styleSurface(players);
 
         players.setPreferredSize(
-            new Dimension(190, 0)
+            new Dimension(230, 0)
         );
 
+        Theme.styleSection(playersTitle);
+
         players.add(
-            new JLabel("참가자 목록"),
+            playersTitle,
             BorderLayout.NORTH
         );
 
-        JList<String> playerList =
-            new JList<>(playerModel);
+        playerList.setFixedCellHeight(40);
+        playerList.setBackground(Theme.SURFACE);
+        playerList.setCellRenderer(new PlayerRenderer());
 
-        playerList.setFixedCellHeight(26);
+        JScrollPane playerScroll =
+            new JScrollPane(playerList);
+
+        Theme.styleScroll(playerScroll);
+        playerScroll.setBorder(BorderFactory.createEmptyBorder());
 
         players.add(
-            new JScrollPane(playerList),
+            playerScroll,
             BorderLayout.CENTER
         );
+
+        Theme.styleHint(hostLabel);
 
         players.add(hostLabel, BorderLayout.SOUTH);
 
         add(players, BorderLayout.WEST);
 
-        // 오른쪽 채팅창
+        // 오른쪽 채팅창 (사건 기록과 같은 종이색)
         JPanel chat =
-            new JPanel(new BorderLayout(5, 5));
+            new JPanel(new BorderLayout(0, 8));
+
+        Theme.styleSurface(chat);
+
+        JLabel chatTitle = new JLabel("작전 회의");
+        Theme.styleSection(chatTitle);
 
         chat.add(
-            new JLabel("방 채팅"),
+            chatTitle,
             BorderLayout.NORTH
         );
 
         chatArea.setEditable(false);
-        chatArea.setLineWrap(true);
-        chatArea.setWrapStyleWord(true);
+        chatArea.setBackground(PaperFormPanel.PAPER);
+        chatArea.setBorder(new EmptyBorder(12, 14, 12, 14));
 
-        chatArea.setFont(
-            new Font("SansSerif", Font.PLAIN, 15)
-        );
+        JScrollPane chatScroll =
+            new JScrollPane(chatArea);
 
-        chatArea.setBorder(
-            new EmptyBorder(6, 6, 6, 6)
-        );
+        Theme.styleScroll(chatScroll);
+        chatScroll.getViewport().setBackground(PaperFormPanel.PAPER);
 
         chat.add(
-            new JScrollPane(chatArea),
+            chatScroll,
             BorderLayout.CENTER
         );
 
         // 채팅 입력창 및 전송 버튼
         JButton sendButton =
-            new JButton("전송");
+            Theme.button("전송", Theme.ButtonType.PRIMARY);
+
+        Theme.styleInput(chatField);
 
         JPanel sendBox =
             new JPanel(new BorderLayout(6, 0));
 
+        sendBox.setOpaque(false);
         sendBox.add(chatField, BorderLayout.CENTER);
         sendBox.add(sendButton, BorderLayout.EAST);
 
@@ -155,7 +198,9 @@ public class WaitingRoomPanel extends JPanel {
         );
 
         JPanel chatControls =
-            new JPanel(new BorderLayout(0, 5));
+            new JPanel(new BorderLayout(0, 6));
+
+        chatControls.setOpaque(false);
 
         chatControls.add(
             emojiBar,
@@ -180,12 +225,18 @@ public class WaitingRoomPanel extends JPanel {
 
         // 하단 버튼
         JButton leaveButton =
-            new JButton("방 나가기");
+            Theme.button("방 나가기", Theme.ButtonType.SECONDARY);
+
+        Theme.styleButton(startButton, Theme.ButtonType.PRIMARY);
+        startButton.setPreferredSize(new Dimension(140, 44));
+        leaveButton.setPreferredSize(new Dimension(120, 44));
 
         startButton.setEnabled(false);
 
         JPanel bottom =
-            new JPanel(new FlowLayout(FlowLayout.RIGHT));
+            new JPanel(new FlowLayout(FlowLayout.RIGHT, Theme.GAP, 0));
+
+        bottom.setOpaque(false);
 
         bottom.add(startButton);
         bottom.add(leaveButton);
@@ -289,6 +340,63 @@ public class WaitingRoomPanel extends JPanel {
         );
 
         hostLabel.setText("방장: " + host);
+
+        hostName = host == null ? "" : host;
+        this.maxPlayers = maxPlayers;
+
+        updatePlayersTitle();
+        playerList.repaint();
+    }
+
+    // 참가자 수 표시 (예: 참가자 4 / 6)
+    private void updatePlayersTitle() {
+
+        playersTitle.setText(
+            maxPlayers > 0
+                ? "참가자 " + playerModel.size() + " / " + maxPlayers
+                : "참가자"
+        );
+    }
+
+    // (6주차) 참가자 한 줄: 번호 + 닉네임, 방장이면 황동색 '방장' 표시
+    private class PlayerRenderer extends DefaultListCellRenderer {
+
+        @Override
+        public Component getListCellRendererComponent(
+                JList<?> list, Object value, int index,
+                boolean selected, boolean focus) {
+
+            String name = String.valueOf(value);
+            boolean host = name.equals(hostName);
+
+            JLabel label = (JLabel) super.getListCellRendererComponent(
+                list, value, index, false, false);
+
+            label.setText(
+                "<html><span style='color:#A8977F'>"
+                + String.format("%02d", index + 1)
+                + "</span>&nbsp;&nbsp;" + escape(name)
+                + (host ? "&nbsp;&nbsp;<span style='color:#C9A45C'>방장</span>" : "")
+                + "</html>"
+            );
+
+            label.setFont(Theme.font(Font.BOLD, 15));
+            label.setForeground(Theme.TEXT);
+            label.setBackground(Theme.SURFACE);
+            label.setOpaque(true);
+            label.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.BORDER),
+                new EmptyBorder(0, 6, 0, 6)));
+
+            return label;
+        }
+    }
+
+    private static String escape(String text) {
+
+        return text.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;");
     }
 
     // 현재 방의 게임 모드
@@ -321,6 +429,7 @@ public class WaitingRoomPanel extends JPanel {
         playerModel.clear();
 
         if (names == null || names.isEmpty()) {
+            updatePlayersTitle();
             return;
         }
 
@@ -330,6 +439,8 @@ public class WaitingRoomPanel extends JPanel {
                 playerModel.addElement(name.trim());
             }
         }
+
+        updatePlayersTitle();
     }
 
     // 방장 여부 저장
@@ -399,8 +510,16 @@ public class WaitingRoomPanel extends JPanel {
             String nickname,
             String message) {
 
-        chatArea.append(
-            "[" + nickname + "] " + message + "\n"
+        EmojiBar.appendStyled(
+            chatArea, nickname + "  ",
+            Theme.font(Font.BOLD, 15),
+            PaperFormPanel.INK_BRASS, true
+        );
+
+        EmojiBar.appendStyled(
+            chatArea, message + "\n",
+            Theme.font(Font.PLAIN, 15),
+            PaperFormPanel.INK, false
         );
 
         chatArea.setCaretPosition(
@@ -411,8 +530,10 @@ public class WaitingRoomPanel extends JPanel {
     // 시스템 알림 표시
     public void addSystemMessage(String message) {
 
-        chatArea.append(
-            "[알림] " + message + "\n"
+        EmojiBar.appendStyled(
+            chatArea, "— " + message + "\n",
+            Theme.font(Font.PLAIN, 13),
+            PaperFormPanel.INK_SUB, false
         );
 
         chatArea.setCaretPosition(
@@ -432,9 +553,13 @@ public class WaitingRoomPanel extends JPanel {
         infoLabel.setText("방 정보를 기다리는 중...");
         hostLabel.setText("방장: -");
 
+        hostName = "";
+        maxPlayers = 0;
+
         clearCountdown();
 
         playerModel.clear();
+        updatePlayersTitle();
         chatArea.setText("");
         chatField.setText("");
 

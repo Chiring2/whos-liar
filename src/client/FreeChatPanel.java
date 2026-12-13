@@ -2,7 +2,6 @@
 package client;
 
 import java.awt.BorderLayout;
-import java.awt.Font;
 import java.util.function.Consumer;
 
 import javax.swing.*;
@@ -18,8 +17,9 @@ public class FreeChatPanel extends JPanel {
             SwingConstants.CENTER
         );
 
-    private final JTextArea chatArea =
-        new JTextArea();
+    // 이모지를 같이 그리려고 글꼴을 글자마다 바꿀 수 있는 JTextPane을 쓴다
+    private final JTextPane chatArea =
+        new JTextPane();
 
     private final JTextField chatField =
         new JTextField();
@@ -45,37 +45,37 @@ public class FreeChatPanel extends JPanel {
     public FreeChatPanel(
             EmojiBar.Cooldown cooldown) {
 
-        setLayout(new BorderLayout(10, 10));
-        setBorder(new EmptyBorder(10, 10, 10, 10));
+        // (6주차) 느와르 테마: 게임 화면 가운데 무대 위에 놓이므로 배경은 투명,
+        // 채팅 기록은 사건 기록과 같은 종이색으로 맞췄다.
+        setOpaque(false);
+        setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+        setBorder(new EmptyBorder(Theme.GAP, Theme.GAP, Theme.GAP, Theme.GAP));
 
         // 상단 안내
-        statusLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 17)
-        );
+        statusLabel.setFont(Theme.SECTION_FONT);
+        statusLabel.setForeground(Theme.TEXT);
 
         add(statusLabel, BorderLayout.NORTH);
 
         // 채팅 기록
         chatArea.setEditable(false);
-        chatArea.setLineWrap(true);
-        chatArea.setWrapStyleWord(true);
+        chatArea.setBackground(PaperFormPanel.PAPER);
+        chatArea.setBorder(new EmptyBorder(12, 14, 12, 14));
 
-        chatArea.setFont(
-            new Font("SansSerif", Font.PLAIN, 15)
-        );
+        JScrollPane scroll = new JScrollPane(chatArea);
+        Theme.styleScroll(scroll);
+        scroll.getViewport().setBackground(PaperFormPanel.PAPER);
 
-        chatArea.setBorder(
-            new EmptyBorder(6, 6, 6, 6)
-        );
-
-        add(
-            new JScrollPane(chatArea),
-            BorderLayout.CENTER
-        );
+        add(scroll, BorderLayout.CENTER);
 
         // 채팅 입력창
+        Theme.styleInput(chatField);
+        Theme.styleButton(sendButton, Theme.ButtonType.PRIMARY);
+
         JPanel inputPanel =
             new JPanel(new BorderLayout(8, 0));
+
+        inputPanel.setOpaque(false);
 
         inputPanel.add(
             chatField,
@@ -94,7 +94,9 @@ public class FreeChatPanel extends JPanel {
         );
 
         JPanel controls =
-            new JPanel(new BorderLayout(0, 5));
+            new JPanel(new BorderLayout(0, 6));
+
+        controls.setOpaque(false);
 
         controls.add(
             emojiBar,
@@ -129,7 +131,8 @@ public class FreeChatPanel extends JPanel {
 
         statusLabel.setText(
             "<html><center>자유 채팅<br>"
-            + "제시어를 직접 말하지 않고 대화하세요."
+            + "<span style='font-size:11px;color:#A8977F'>"
+            + "제시어를 직접 말하지 않고 대화하세요.</span>"
             + "</center></html>"
         );
 
@@ -156,9 +159,16 @@ public class FreeChatPanel extends JPanel {
             String nickname,
             String message) {
 
-        chatArea.append(
-            "[" + nickname + "] "
-            + message + "\n"
+        EmojiBar.appendStyled(
+            chatArea, nickname + "  ",
+            Theme.font(java.awt.Font.BOLD, 15),
+            PaperFormPanel.INK_BRASS, true
+        );
+
+        EmojiBar.appendStyled(
+            chatArea, message + "\n",
+            Theme.font(java.awt.Font.PLAIN, 15),
+            PaperFormPanel.INK, false
         );
 
         chatArea.setCaretPosition(

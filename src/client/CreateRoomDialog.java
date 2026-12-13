@@ -47,23 +47,36 @@ public class CreateRoomDialog extends JDialog {
         super(owner, "방 만들기", true);
         this.mainFrame = owner;
 
+        // (6주차) 느와르 테마. 입력 항목과 검사 로직은 그대로 두고 모양만 바꿨다.
         JPanel form = new JPanel(new GridBagLayout());
 
+        form.setOpaque(false);
         form.setBorder(
-            new EmptyBorder(18, 20, 10, 20)
+            new EmptyBorder(16, 24, 6, 24)
         );
+
+        Theme.styleInput(titleField);
+        Theme.styleInput(passwordField);
+        styleSpinner(maxPlayersSpinner);
+        styleSpinner(roundSpinner);
+        styleSpinner(timeSpinner);
 
         // 방 설정 입력 항목
         addRow(form, "방 제목 (1~20자)", titleField, 0);
         addRow(form, "최대 인원 (3~8명)", maxPlayersSpinner, 1);
         addRow(form, "라운드 (1~10)", roundSpinner, 2);
         addRow(form, "턴 제한 시간 (10~60초)", timeSpinner, 3);
-        addRow(form, "게임 모드", modeBox, 4);
 
-        // 모드별 설명
-        modeDescriptionLabel.setFont(
-            new Font("SansSerif", Font.PLAIN, 13)
-        );
+        // 게임 모드: 콤보상자 대신 버튼 세 개로 고른다.
+        // 실제 선택 값은 그대로 modeBox가 가지고 있어서 getSelectedMode()는 바뀌지 않는다.
+        addRow(form, "게임 모드", buildModeButtons(), 4);
+
+        // 모드별 설명 (종이 메모)
+        modeDescriptionLabel.setFont(Theme.font(Font.PLAIN, 13));
+        modeDescriptionLabel.setForeground(PaperFormPanel.INK);
+        modeDescriptionLabel.setOpaque(true);
+        modeDescriptionLabel.setBackground(PaperFormPanel.PAPER);
+        modeDescriptionLabel.setBorder(new EmptyBorder(10, 12, 10, 12));
 
         addRow(form, "모드 설명", modeDescriptionLabel, 5);
 
@@ -83,21 +96,46 @@ public class CreateRoomDialog extends JDialog {
 
         // 하단 버튼
         JPanel buttons = new JPanel(
-            new FlowLayout(FlowLayout.CENTER, 12, 10)
+            new FlowLayout(FlowLayout.RIGHT, 12, 14)
         );
 
-        JButton createButton = new JButton("방 생성");
-        JButton cancelButton = new JButton("취소");
+        buttons.setOpaque(false);
+        buttons.setBorder(new EmptyBorder(0, 0, 4, 12));
 
-        buttons.add(createButton);
+        JButton createButton =
+            Theme.button("방 만들기", Theme.ButtonType.PRIMARY);
+        JButton cancelButton =
+            Theme.button("취소", Theme.ButtonType.SECONDARY);
+
+        createButton.setPreferredSize(new Dimension(130, 42));
+        cancelButton.setPreferredSize(new Dimension(90, 42));
+
         buttons.add(cancelButton);
+        buttons.add(createButton);
 
         createButton.addActionListener(e -> createRoom());
         cancelButton.addActionListener(e -> dispose());
 
+        // 상단 제목 띠
+        JLabel heading = new JLabel("새 사건 열기");
+        Theme.styleTitle(heading);
+
+        JLabel sub = new JLabel("방 설정을 정하면 대기실로 바로 들어갑니다");
+        Theme.styleHint(sub);
+
+        JPanel header = new JPanel(new BorderLayout(0, 4));
+        header.setBackground(Theme.NAVY);
+        header.setBorder(new EmptyBorder(18, 24, 16, 24));
+        header.add(heading, BorderLayout.NORTH);
+        header.add(sub, BorderLayout.SOUTH);
+
         // 전체 화면 배치
         JPanel root = new JPanel(new BorderLayout());
 
+        Theme.stylePanel(root);
+        root.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+
+        root.add(header, BorderLayout.NORTH);
         root.add(form, BorderLayout.CENTER);
         root.add(buttons, BorderLayout.SOUTH);
 
@@ -106,11 +144,94 @@ public class CreateRoomDialog extends JDialog {
         // Enter 키로 방 생성
         getRootPane().setDefaultButton(createButton);
 
-        setMinimumSize(new Dimension(650, 460));
+        setMinimumSize(new Dimension(640, 560));
 
         pack();
         setLocationRelativeTo(owner);
         setResizable(false);
+    }
+
+    // (6주차) 모드 버튼 세 개. 고른 것은 황동색, 나머지는 보조 버튼 모양
+    private JPanel buildModeButtons() {
+
+        String[] names = {"일반", "바보", "스파이"};
+        JButton[] modeButtons = new JButton[names.length];
+
+        JPanel row = new JPanel(new GridLayout(1, names.length, 8, 0));
+        row.setOpaque(false);
+
+        Runnable refresh = () -> {
+            for (int i = 0; i < modeButtons.length; i++) {
+                Theme.styleButton(
+                    modeButtons[i],
+                    i == modeBox.getSelectedIndex()
+                        ? Theme.ButtonType.PRIMARY
+                        : Theme.ButtonType.SECONDARY
+                );
+            }
+        };
+
+        for (int i = 0; i < names.length; i++) {
+
+            final int index = i;
+
+            modeButtons[i] = new JButton(names[i]);
+            modeButtons[i].setPreferredSize(new Dimension(0, 40));
+            modeButtons[i].addActionListener(e -> {
+                modeBox.setSelectedIndex(index);
+                refresh.run();
+            });
+
+            row.add(modeButtons[i]);
+        }
+
+        refresh.run();
+
+        return row;
+    }
+
+    // (6주차) 스피너 숫자칸과 화살표를 어두운 테마로
+    private static void styleSpinner(JSpinner spinner) {
+
+        spinner.setUI(new javax.swing.plaf.basic.BasicSpinnerUI() {
+
+            @Override
+            protected Component createNextButton() {
+                Component c = arrow(SwingConstants.NORTH);
+                installNextButtonListeners(c);
+                return c;
+            }
+
+            @Override
+            protected Component createPreviousButton() {
+                Component c = arrow(SwingConstants.SOUTH);
+                installPreviousButtonListeners(c);
+                return c;
+            }
+        });
+
+        spinner.setBorder(BorderFactory.createLineBorder(Theme.BORDER, 1, true));
+
+        JFormattedTextField field =
+            ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
+
+        field.setFont(Theme.BODY_FONT);
+        field.setBackground(Theme.SURFACE);
+        field.setForeground(Theme.TEXT);
+        field.setCaretColor(Theme.TEXT);
+        field.setBorder(new EmptyBorder(8, 10, 8, 10));
+    }
+
+    private static Component arrow(int direction) {
+
+        javax.swing.plaf.basic.BasicArrowButton button =
+            new javax.swing.plaf.basic.BasicArrowButton(
+                direction, Theme.SURFACE, Theme.BORDER,
+                Theme.PRIMARY, Theme.SURFACE);
+
+        button.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
+
+        return button;
     }
 
     // 입력 항목을 같은 행에 배치
@@ -127,7 +248,13 @@ public class CreateRoomDialog extends JDialog {
         c.anchor = GridBagConstraints.WEST;
 
         c.gridx = 0;
-        panel.add(new JLabel(label), c);
+
+        JLabel name = new JLabel(label);
+        name.setFont(Theme.font(Font.BOLD, 13));
+        name.setForeground(Theme.MUTED);
+        name.setBorder(new EmptyBorder(0, 0, 0, 12));
+
+        panel.add(name, c);
 
         c.gridx = 1;
         c.weightx = 1;
