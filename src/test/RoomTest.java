@@ -88,6 +88,9 @@ public class RoomTest {
         b.send("/ROOM_JOIN|" + roomId + "|");
         check("3-1. 입장한 사람에게 /ROOM_JOIN_OK", b.expectEquals("/ROOM_JOIN_OK|" + roomId));
         check("3-2. 기존 참가자에게 갱신된 참가자 목록", a.expectEquals("/PLAYERS|rt1,rt2"));
+        String avatars = a.expect(Protocol.PLAYER_AVATARS);
+        check("3-2b. 참가자 목록 뒤에 같은 순서로 프로필 번호 (6주차)",
+                avatars != null && avatars.matches("/PLAYER_AVATARS\\|rt1:[1-8],rt2:[1-8]"));
         check("3-3. 기존 참가자에게 입장 알림", a.expectEquals("/SYSTEM|rt2님이 입장했습니다."));
         check("3-4. 입장한 사람도 방장이 rt1인 방 정보를 받음", b.expectContains(Protocol.ROOM_INFO, "|rt1"));
 

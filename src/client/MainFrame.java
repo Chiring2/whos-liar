@@ -140,6 +140,8 @@ public class MainFrame extends JFrame {
         mainPanel.add(myPagePanel, "MYPAGE");
         mainPanel.add(waitingRoomPanel, "WAITING");
         mainPanel.add(gamePanel, "GAME");
+        // 최종 순위는 게임 칸 안이 아니라 창 전체에 띄우려고 따로 등록한다 (6주차)
+        mainPanel.add(finalRankingPanel, "RANKING");
 
         add(mainPanel);
 
@@ -768,6 +770,28 @@ public class MainFrame extends JFrame {
                 waitingRoomPanel.setPlayers(detail);
 
                 currentPlayers = detail;
+
+                break;
+
+            // 다른 사람 사진을 그리려고 받는 프로필 번호 "닉:번호,..." (6주차)
+            case Protocol.PLAYER_AVATARS:
+
+                for (String pair : detail.split(Protocol.LIST_SEP)) {
+
+                    int colon = pair.lastIndexOf(Protocol.SCORE_SEP);
+
+                    if (colon > 0) {
+
+                        try {
+                            finalRankingPanel.setAvatar(
+                                pair.substring(0, colon),
+                                Integer.parseInt(pair.substring(colon + 1))
+                            );
+                        } catch (NumberFormatException e) {
+                            System.out.println("잘못된 프로필 번호: " + pair);
+                        }
+                    }
+                }
 
                 break;
 
@@ -1482,12 +1506,10 @@ public class MainFrame extends JFrame {
 
                 gamePanel.updateScores(detail);
 
+                // 최종 순위에서 내 줄 표시와 1위 사진에 쓴다 (6주차)
+                finalRankingPanel.setMe(currentNickname, myAvatar);
                 finalRankingPanel.showRankings(
                     detail
-                );
-
-                gamePanel.showStageContent(
-                    finalRankingPanel
                 );
 
                 gamePanel.startPhase(
@@ -1495,7 +1517,9 @@ public class MainFrame extends JFrame {
                     0
                 );
 
-                showGame();
+                // 대기실 복귀 조건이 GAME 기준이라 화면 이름은 그대로 두고 카드만 바꾼다 (6주차)
+                currentScreen = "GAME";
+                cardLayout.show(mainPanel, "RANKING");
 
                 break;
 

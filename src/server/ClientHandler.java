@@ -6,6 +6,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.util.ArrayList;
+import java.util.List;
 
 import common.Protocol;
 
@@ -505,6 +507,24 @@ public class ClientHandler implements Runnable {
     }
 
     /*
+     * 참가자 목록과 각자의 프로필 번호를 같이 보낸다. (6주차)
+     * 대기실·최종 순위에서 다른 사람 사진을 그리려면 번호가 필요한데, /PLAYERS 형식을 바꾸면
+     * 기존 화면들이 깨지므로 메시지를 따로 하나 더 보낸다.
+     */
+    private void broadcastPlayers(Room room) {
+        String players = room.getPlayersString();
+        room.broadcast(Protocol.make(Protocol.PLAYERS, players));
+
+        List<String> avatars = new ArrayList<>();
+        for (String nick : players.split(Protocol.LIST_SEP)) {
+            if (!nick.isEmpty()) {
+                avatars.add(nick + Protocol.SCORE_SEP + server.getAccountManager().getAvatar(nick));
+            }
+        }
+        room.broadcast(Protocol.make(Protocol.PLAYER_AVATARS, String.join(Protocol.LIST_SEP, avatars)));
+    }
+
+    /*
      * 방 만들기·입장에 성공했을 때 보내는 메시지 묶음.
      * 순서가 중요하다: 클라이언트는 /ROOM_JOIN_OK를 받으면 대기실 화면을 새로 비우므로
      * 그 뒤에 방 정보·참가자 목록·시스템 메시지를 보내야 화면에 남는다.
@@ -512,7 +532,7 @@ public class ClientHandler implements Runnable {
     private void sendRoomEntered(Room room, String systemText) {
         send(Protocol.make(Protocol.ROOM_JOIN_OK, String.valueOf(room.getId())));
         room.broadcast(Protocol.make(Protocol.ROOM_INFO, room.getRoomInfoString()));
-        room.broadcast(Protocol.make(Protocol.PLAYERS, room.getPlayersString()));
+        broadcastPlayers(room);
         broadcastSystem(room, systemText);
     }
 
@@ -632,7 +652,7 @@ public class ClientHandler implements Runnable {
             broadcastSystem(room, newHost.getNickname() + "님이 새 방장이 되었습니다.");
         }
         // 참가자 목록 "닉1,닉2,..." (입장 순서)
-        room.broadcast(Protocol.make(Protocol.PLAYERS, room.getPlayersString()));
+        broadcastPlayers(room);
         // 방 정보 "제목|최대인원|라운드|제한시간|모드|방장" (방장이 바뀌었을 수 있으니 다시 보냄)
         room.broadcast(Protocol.make(Protocol.ROOM_INFO, room.getRoomInfoString()));
     }

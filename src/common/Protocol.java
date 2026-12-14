@@ -43,6 +43,7 @@ public class Protocol {
     // ===== 대기실 =====
     public static final String ROOM_INFO = "/ROOM_INFO";           // S→방  /ROOM_INFO|제목|최대인원|라운드|제한시간|모드|방장
     public static final String PLAYERS = "/PLAYERS";               // S→방  /PLAYERS|닉1,닉2,...
+    public static final String PLAYER_AVATARS = "/PLAYER_AVATARS"; // S→방  /PLAYER_AVATARS|닉1:번호,닉2:번호,... (/PLAYERS 바로 뒤, 6주차)
     public static final String ROOM_LEAVE = "/ROOM_LEAVE";         // C→S  /ROOM_LEAVE
     public static final String ROOM_LEFT = "/ROOM_LEFT";           // S→C  /ROOM_LEFT
     public static final String BACK_TO_ROOM = "/BACK_TO_ROOM";   // C→S  최종 순위 확인 후 대기실 복귀 (서버: ClientHandler.handleBackToRoom → Room.backToRoom)
