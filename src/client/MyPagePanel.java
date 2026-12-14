@@ -1,5 +1,7 @@
 package client;
 
+import static client.PaperDesk.*;
+
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
@@ -11,12 +13,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
-import java.awt.Insets;
-import java.awt.MultipleGradientPaint;
-import java.awt.RadialGradientPaint;
 import java.awt.Rectangle;
-import java.awt.RenderingHints;
-import java.awt.Shape;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.FocusAdapter;
@@ -25,8 +22,6 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
-import java.awt.geom.Point2D;
-import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -42,7 +37,6 @@ import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
-import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
@@ -51,7 +45,6 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.plaf.basic.BasicScrollBarUI;
 
 import common.Protocol;
 
@@ -61,26 +54,9 @@ import common.Protocol;
  */
 public class MyPagePanel extends JPanel {
 
-    private static final int MARGIN = 34;
-    private static final int TOP = 84;             // 위쪽 로고 자리
-    private static final int SIDE_W = 316;         // 오른쪽 신분증 너비
-    private static final int TAB_H = 22;
     private static final int PAD = 34;             // 서류 안쪽 여백
     private static final int LEFT_COL = 300;       // 서류 왼쪽 칸(사진) 너비
-    private static final int ID_H = 206;           // 신분증 높이
     private static final int SLIDE = 520;          // 들어올 때 서류가 오른쪽에서 밀려 오는 거리
-
-    // 밝은 종이 위에서 쓰는 색 (PaperFormPanel과 같은 값)
-    private static final Color PAPER = new Color(0xEADFC6);
-    private static final Color PAPER_EDGE = new Color(0xB9A47E);
-    private static final Color INK = new Color(0x2A231D);
-    private static final Color INK_SUB = new Color(0x6B5B47);
-    private static final Color INK_BRASS = new Color(0x7A5A22);
-    private static final Color INK_FAINT = new Color(0x9A8A70);
-    private static final Color LINE = new Color(0xBFAE8C);
-    private static final Color STAMP = new Color(0x4F6E3E);
-    private static final Color BUTTON = new Color(0x3A302A);
-    private static final Color BRASS = new Color(0xB8914A);
 
     private final Consumer<String> send;
     private final Runnable back;
@@ -229,67 +205,13 @@ public class MyPagePanel extends JPanel {
         Graphics2D g = smooth(g0);
         int w = getWidth();
         int h = getHeight();
-        // 스탠드 불빛이 서류 쪽을 비추는 책상
-        g.setPaint(new RadialGradientPaint(new Point2D.Float(w * 0.36f, h * 0.4f), Math.max(w, h) * 0.62f,
-            new float[] {0f, 0.45f, 1f},
-            new Color[] {new Color(0x3B312A), new Color(0x2A231E), new Color(0x17130F)}));
-        g.fillRect(0, 0, w, h);
+        drawDesk(g, w, h);
 
-        g.setFont(Theme.titleFont(Font.BOLD, 26));
-        g.setColor(Theme.PRIMARY);
-        g.drawString("WHO'S LIAR", MARGIN, 50);
-        int lw = g.getFontMetrics().stringWidth("WHO'S LIAR");
-        g.setFont(Theme.titleFont(Font.PLAIN, 14));
-        g.setColor(Theme.MUTED);
-        g.drawString("누가 라이어인가?", MARGIN + lw + 14, 49);
-
-        drawDeskProps(g, w - MARGIN - SIDE_W, h);
+        // 신분증만 덩그러니 있지 않게 책상에 돋보기와 만년필을 둔다 (누를 수 없는 장식)
+        int sideX = w - MARGIN - SIDE_W;
+        drawMagnifier(g, sideX + 70, TOP + ID_H + 96);
+        drawPen(g, sideX + 120, h - 62);
         g.dispose();
-    }
-
-    // 신분증만 덩그러니 있지 않게 책상에 돋보기와 만년필을 둔다 (누를 수 없는 장식)
-    private void drawDeskProps(Graphics2D g0, int sideX, int h) {
-        Graphics2D g = (Graphics2D) g0.create();
-        g.translate(sideX + 70, TOP + ID_H + 96);
-        g.rotate(Math.toRadians(-35));
-        shadowed(g, new RoundRectangle2D.Float(52, -8, 84, 16, 14, 14), new Color(0x4A3322));
-        g.setColor(new Color(0x9A7A40));
-        g.fillRect(44, -7, 12, 14);
-        g.setColor(new Color(0, 0, 0, 70));
-        g.fill(new Ellipse2D.Float(-38, -32, 82, 82));
-        g.setColor(new Color(255, 250, 235, 22));
-        g.fill(new Ellipse2D.Float(-40, -40, 80, 80));
-        g.setColor(BRASS);
-        g.setStroke(new BasicStroke(6.5f));
-        g.draw(new Ellipse2D.Float(-40, -40, 80, 80));
-        g.setColor(new Color(255, 255, 255, 70));
-        g.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g.draw(new java.awt.geom.Arc2D.Float(-28, -28, 56, 56, 110, 50, java.awt.geom.Arc2D.OPEN));
-        g.dispose();
-
-        g = (Graphics2D) g0.create();
-        g.translate(sideX + 120, h - 62);
-        g.rotate(Math.toRadians(-12));
-        shadowed(g, new RoundRectangle2D.Float(0, -6, 150, 12, 12, 12), new Color(0x1E1915));
-        g.setColor(BRASS);
-        g.fillRect(104, -6, 6, 12);
-        g.fillRect(22, -8, 54, 3);
-        Path2D nib = new Path2D.Float();
-        nib.moveTo(150, -5);
-        nib.lineTo(174, 0);
-        nib.lineTo(150, 5);
-        nib.closePath();
-        g.fill(nib);
-        g.dispose();
-    }
-
-    private static void shadowed(Graphics2D g, Shape shape, Color color) {
-        g.translate(2, 5);
-        g.setColor(new Color(0, 0, 0, 110));
-        g.fill(shape);
-        g.translate(-2, -5);
-        g.setColor(color);
-        g.fill(shape);
     }
 
     // ---------------- 동작 ----------------
@@ -401,7 +323,7 @@ public class MyPagePanel extends JPanel {
     public void setIdentity(String name) {
         nickname = name == null ? "" : name;
         revalidate();   // 연필 자리가 닉네임 길이를 따라가야 한다
-        idCard.repaint();
+        idCard.setNickname(nickname);
         card.repaint();
     }
 
@@ -409,7 +331,7 @@ public class MyPagePanel extends JPanel {
         this.games = games;
         this.wins = wins;
         this.liarWins = liarWins;
-        idCard.repaint();
+        idCard.setRecord(games, wins, liarWins);
         card.repaint();
     }
 
@@ -418,7 +340,7 @@ public class MyPagePanel extends JPanel {
         avatar = n;
         selected = n;
         refreshAvatarButtons();
-        idCard.repaint();
+        idCard.setAvatar(n);
         if (avatarSaving) {
             avatarSaving = false;
             playStamp("저장 완료", PAD + 120, TAB_H + 290);
@@ -498,7 +420,7 @@ public class MyPagePanel extends JPanel {
         stampText = null;
         refreshAvatarButtons();
         rebuildFriends();
-        idCard.repaint();
+        idCard.clear();
     }
 
     // ---------------- 연출 ----------------
@@ -851,73 +773,8 @@ public class MyPagePanel extends JPanel {
         }
     }
 
-    // ---------------- 요원 신분증 ----------------
-
-    private class IdCard extends JComponent {
-        @Override
-        protected void paintComponent(Graphics g0) {
-            Graphics2D g = smooth(g0);
-            int x = 4;
-            int y = 14;
-            int w = SIDE_W;
-            int h = ID_H;
-            g.rotate(Math.toRadians(1.2), x + w / 2.0, y + h / 2.0);   // 책상에 대충 올려 둔 느낌으로 살짝 기울인다
-
-            g.setColor(new Color(0, 0, 0, 120));
-            g.fill(new RoundRectangle2D.Float(x + 4, y + 8, w, h, 16, 16));
-            Shape body = new RoundRectangle2D.Float(x, y, w, h, 16, 16);
-            g.setColor(new Color(0xEDE3CC));
-            g.fill(body);
-            Shape old = g.getClip();
-            g.clip(body);
-            g.setColor(Theme.SURFACE);
-            g.fillRect(x, y, w, 34);
-            g.setClip(old);
-            g.setColor(Theme.PRIMARY);
-            g.setStroke(new BasicStroke(2f));
-            g.draw(body);
-
-            g.setFont(Theme.titleFont(Font.BOLD, 14));
-            g.setColor(Theme.PRIMARY);
-            g.drawString("요원 신분증", x + 14, y + 23);
-            g.setFont(Theme.font(Font.BOLD, 10));
-
-            // 띠 아래 남은 칸의 한가운데에 사진(112)이 오게 한다
-            int px = x + 18;
-            int py = y + 34 + (h - 34 - 112) / 2;
-            g.setColor(new Color(0xA8956F));
-            g.drawRect(px - 1, py - 1, 93, 113);
-            if (avatar > 0) {
-                Shape before = g.getClip();
-                g.clipRect(px, py, 92, 112);
-                g.drawImage(AvatarManager.icon(avatar, 112).getImage(), px - 10, py, null);
-                g.setClip(before);
-            } else {
-                g.setColor(new Color(0xCDBB97));
-                g.fillRect(px, py, 92, 112);
-            }
-
-            int tx = px + 112;
-            // 글자 묶음도 사진 높이(112) 안에 맞춰서 사진과 나란히 가운데에 오게 한다
-            g.setFont(Theme.font(Font.BOLD, 10));
-            g.setColor(INK_FAINT);
-            g.drawString("닉네임", tx, py + 10);
-            g.drawString("수사 전적", tx, py + 62);
-            g.drawString("라이어로 승리", tx, py + 94);
-            g.setFont(Theme.titleFont(Font.BOLD, 24));
-            g.setColor(INK);
-            g.drawString(nickname.isEmpty() ? "-" : nickname, tx, py + 40);
-            g.setFont(Theme.font(Font.BOLD, 13));
-            g.drawString(games < 0 ? "-" : games + "전 " + wins + "승 · 승률 " + rate() + "%", tx, py + 78);
-            g.drawString(games < 0 ? "-" : liarWins + "회", tx, py + 110);
-
-            g.dispose();
-        }
-    }
-
     // ---------------- 작은 부품 ----------------
 
-    /** 증명사진 양옆의 넘기기 버튼 */
     /** 큰 사진 아래 작은 사진 8장. 누르면 위의 큰 사진이 그 사진으로 바뀐다 */
     private class PhotoStrip extends JComponent {
         private static final int THUMB = 32;
@@ -1179,54 +1036,6 @@ public class MyPagePanel extends JPanel {
         }
     }
 
-    /** 진갈색으로 채운 버튼(filled) 또는 테두리만 있는 버튼. 로그인 서류의 버튼과 같은 색이다. */
-    private static class PaperButton extends JButton {
-        private final boolean filled;
-
-        PaperButton(String text, boolean filled) {
-            super(text);
-            this.filled = filled;
-            setFont(Theme.font(Font.BOLD, 13));
-            setContentAreaFilled(false);
-            setBorderPainted(false);
-            setFocusPainted(false);
-            setOpaque(false);
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        }
-
-        @Override
-        protected void paintComponent(Graphics g0) {
-            Graphics2D g = smooth(g0);
-            ButtonModel m = getModel();
-            if (filled) {
-                g.setColor(!isEnabled() ? new Color(0x8A7C69)
-                    : m.isPressed() ? new Color(0x241D18)
-                    : m.isRollover() ? new Color(0x4A3F35) : BUTTON);
-                g.fillRect(0, 0, getWidth(), getHeight());
-            } else {
-                if (m.isRollover()) {
-                    g.setColor(new Color(90, 75, 60, 30));
-                    g.fillRect(0, 0, getWidth(), getHeight());
-                }
-                g.setColor(new Color(0x6A5844));
-                g.setStroke(new BasicStroke(1.4f));
-                g.drawRect(1, 1, getWidth() - 2, getHeight() - 2);
-            }
-            if (isFocusOwner()) {
-                g.setColor(Theme.PRIMARY);
-                g.setStroke(new BasicStroke(2f));
-                g.drawRect(1, 1, getWidth() - 2, getHeight() - 2);
-            }
-            g.setFont(getFont());
-            g.setColor(filled ? Theme.TEXT : INK);
-            FontMetrics fm = g.getFontMetrics();
-            g.drawString(getText(), (getWidth() - fm.stringWidth(getText())) / 2f,
-                (getHeight() + fm.getAscent() - fm.getDescent()) / 2f);
-            g.dispose();
-        }
-    }
-
-    /** 화면 오른쪽 위 작은 돌아가기 버튼 */
     /** 책상 위 열쇠에 달린 "로비로 가기" 꼬리표. 꼬리표나 열쇠를 누르면 로비로 돌아간다 (6주차) */
     private static class KeyTag extends JButton {
         KeyTag() {
@@ -1309,19 +1118,6 @@ public class MyPagePanel extends JPanel {
         }
     }
 
-    private static JButton linkButton(String text) {
-        JButton link = new JButton(text);
-        link.setFont(Theme.font(Font.BOLD, 12));
-        link.setForeground(INK_BRASS);
-        link.setHorizontalAlignment(JButton.RIGHT);
-        link.setContentAreaFilled(false);
-        link.setBorderPainted(false);
-        link.setFocusPainted(false);
-        link.setMargin(new Insets(0, 0, 0, 0));
-        link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        return link;
-    }
-
     // 상자 테두리 대신 서류 칸처럼 밑줄만 쓴다 (밑줄은 RecordCard가 그린다)
     private void styleField(JTextField field) {
         field.setOpaque(false);
@@ -1358,107 +1154,6 @@ public class MyPagePanel extends JPanel {
             public void changedUpdate(DocumentEvent e) {
             }
         });
-    }
-
-    // 종이 위에 기본 스크롤바가 뜨면 너무 튀어서 가는 황동 막대로 바꾼다
-    private static JScrollPane paperScroll(JComponent view) {
-        JScrollPane scroll = new JScrollPane(view, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
-            JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-        JScrollBar bar = scroll.getVerticalScrollBar();
-        bar.setOpaque(false);
-        bar.setPreferredSize(new Dimension(6, 0));
-        bar.setUnitIncrement(12);
-        bar.setUI(new BasicScrollBarUI() {
-            @Override
-            protected void paintTrack(Graphics g, JComponent c, Rectangle r) {
-            }
-
-            @Override
-            protected void paintThumb(Graphics g, JComponent c, Rectangle r) {
-                g.setColor(new Color(0x7A, 0x5A, 0x22, 150));
-                g.fillRect(r.x + 1, r.y, r.width - 2, r.height);
-            }
-
-            @Override
-            protected JButton createDecreaseButton(int orientation) {
-                return emptyButton();
-            }
-
-            @Override
-            protected JButton createIncreaseButton(int orientation) {
-                return emptyButton();
-            }
-
-            private JButton emptyButton() {
-                JButton b = new JButton();
-                b.setPreferredSize(new Dimension(0, 0));
-                return b;
-            }
-        });
-        return scroll;
-    }
-
-    // 로그인 서류와 같은 모양: 탭 + 누렇게 바랜 가장자리 + 안쪽 가는 테두리
-    private static void drawPaper(Graphics2D g, int w, int h, int top, String tabText) {
-        g.setColor(new Color(0, 0, 0, 110));
-        g.fillRect(8, top + 12, w, h);
-
-        Path2D tab = new Path2D.Float();
-        tab.moveTo(22, top);
-        tab.lineTo(22, 0);
-        tab.lineTo(180, 0);
-        tab.lineTo(196, top);
-        tab.closePath();
-        g.setColor(new Color(0xE6D9BC));
-        g.fill(tab);
-        g.setColor(PAPER_EDGE);
-        g.draw(tab);
-        g.setFont(Theme.font(Font.BOLD, 10));
-        g.setColor(INK_SUB);
-        g.drawString(tabText, 36, top - 7);
-
-        Rectangle2D body = new Rectangle2D.Float(0, top, w, h);
-        g.setColor(PAPER);
-        g.fill(body);
-        g.setPaint(new RadialGradientPaint(new Point2D.Float(w / 2f, top + h / 2f), Math.max(w, h) * 0.7f,
-            new float[] {0.45f, 1f}, new Color[] {new Color(0x8A, 0x6A, 0x2E, 0), new Color(0x8A, 0x6A, 0x2E, 60)},
-            MultipleGradientPaint.CycleMethod.NO_CYCLE));
-        g.fill(body);
-        g.setColor(PAPER_EDGE);
-        g.draw(body);
-        g.setColor(new Color(0x8A, 0x6A, 0x2E, 90));
-        g.draw(new Rectangle2D.Float(8, top + 8, w - 16, h - 16));
-    }
-
-    private static void drawRule(Graphics2D g, int x1, int x2, int y) {
-        int cx = (x1 + x2) / 2;
-        g.setColor(LINE);
-        g.drawLine(x1, y, x2, y);
-        g.setColor(INK_BRASS);
-        Path2D diamond = new Path2D.Float();
-        diamond.moveTo(cx, y - 4);
-        diamond.lineTo(cx + 4, y);
-        diamond.lineTo(cx, y + 4);
-        diamond.lineTo(cx - 4, y);
-        diamond.closePath();
-        g.fill(diamond);
-    }
-
-    private static BasicStroke dashed() {
-        return new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[] {3f, 3f}, 0f);
-    }
-
-    private static Graphics2D smooth(Graphics g0) {
-        Graphics2D g = (Graphics2D) g0.create();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        // 사진을 기울여 붙일 때 이 설정이 없으면 픽셀을 그냥 옮겨 찍어서 눈·입이 뭉개진다
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-        return g;
     }
 
     public static void main(String[] args) {
