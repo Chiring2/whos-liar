@@ -712,6 +712,7 @@ public class MainFrame extends JFrame {
 
                 waitingRoomPanel.resetRoom();
                 waitingRoomPanel.setRoomId(detail);
+                waitingRoomPanel.setMyNickname(currentNickname);   // (6주차, 현규) 사진 줄 '나' 표시
 
                 currentPlayers = "";
 
@@ -775,6 +776,9 @@ public class MainFrame extends JFrame {
 
             // 다른 사람 사진을 그리려고 받는 프로필 번호 "닉:번호,..." (6주차)
             case Protocol.PLAYER_AVATARS:
+
+                // 대기실 사진 줄에도 같은 번호를 넘긴다 (6주차, 현규)
+                waitingRoomPanel.setAvatars(detail);
 
                 for (String pair : detail.split(Protocol.LIST_SEP)) {
 
