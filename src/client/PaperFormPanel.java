@@ -356,20 +356,51 @@ public abstract class PaperFormPanel extends JPanel {
         return out;
     }
 
-    // 폰트와 같은 방식: jar 안(/images/)을 먼저 보고, 없으면 실행 위치의 images 폴더를 본다.
+    // 패키지 리소스, 실행 폴더, 프로젝트 안의 컴파일 출력 위치 순서로 확인한다.
     private static BufferedImage loadImage(String file) {
         try (InputStream in = PaperFormPanel.class.getResourceAsStream("/images/" + file)) {
-            if (in != null) return ImageIO.read(in);
+            if (in != null) {
+                BufferedImage image = ImageIO.read(in);
+                if (image != null) return image;
+            }
         } catch (IOException e) {
             // 아래 폴더 경로로 다시 시도한다.
         }
-        Path path = Paths.get("images", file);
-        try {
-            if (Files.exists(path)) return ImageIO.read(path.toFile());
-        } catch (IOException e) {
-            System.err.println("[PaperFormPanel] 이미지를 불러오지 못했다: " + file + " (" + e.getMessage() + ")");
+        Path relative = Paths.get("images", file);
+        BufferedImage image = readImage(relative);
+        if (image != null) return image;
+        // Eclipse 프로젝트가 저장소를 한 단계 감싸는 경우 (.classpath의 whos-liar/src).
+        Path nestedProject = Paths.get("whos-liar");
+        if (Files.isRegularFile(nestedProject.resolve("src/client/PaperFormPanel.java"))) {
+            image = readImage(nestedProject.resolve(relative));
+            if (image != null) return image;
         }
-        // 그림이 없어도 로그인은 되어야 해서 null이면 제목 글자만 그린다.
+        try {
+            java.security.CodeSource source = PaperFormPanel.class.getProtectionDomain().getCodeSource();
+            if (source != null && "file".equals(source.getLocation().getProtocol())) {
+                Path dir = Paths.get(source.getLocation().toURI());
+                while (dir != null) {
+                    if (Files.isRegularFile(dir.resolve("src/client/PaperFormPanel.java"))) {
+                        image = readImage(dir.resolve(relative));
+                        if (image != null) return image;
+                        break;
+                    }
+                    dir = dir.getParent();
+                }
+            }
+        } catch (java.net.URISyntaxException ignored) {
+            // 파일 경로로 변환할 수 없는 실행 환경에서는 대체 제목을 표시한다.
+        }
+        System.err.println("[PaperFormPanel] 키아트를 찾지 못했습니다: " + relative.toAbsolutePath());
+        return null;
+    }
+
+    private static BufferedImage readImage(Path path) {
+        try {
+            if (Files.isRegularFile(path)) return ImageIO.read(path.toFile());
+        } catch (IOException e) {
+            System.err.println("[PaperFormPanel] 이미지 읽기 실패: " + path + " (" + e.getMessage() + ")");
+        }
         return null;
     }
 

@@ -8,7 +8,6 @@ import java.awt.GridLayout;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
@@ -95,8 +94,8 @@ public class LobbyPanel extends JPanel {
             int selectedRow = roomTable.getSelectedRow();
 
             if (selectedRow < 0) {
-                JOptionPane.showMessageDialog(
-                    this, "입장할 방을 선택해주세요."
+                GameDialog.notice(
+                    this, "방 입장 안내", "입장할 방을 선택해주세요."
                 );
                 return;
             }
@@ -109,8 +108,8 @@ public class LobbyPanel extends JPanel {
 
             // 게임 중인 방 입장 방지
             if ("게임 중".equals(state)) {
-                JOptionPane.showMessageDialog(
-                    this,
+                GameDialog.notice(
+                    this, "방 입장 안내",
                     "게임 중인 방에는 입장할 수 없습니다."
                 );
                 return;
@@ -123,14 +122,7 @@ public class LobbyPanel extends JPanel {
 
                 JPasswordField field = new JPasswordField(12);
 
-                int result = JOptionPane.showConfirmDialog(
-                    this,
-                    field,
-                    "방 비밀번호 (숫자 4자리)",
-                    JOptionPane.OK_CANCEL_OPTION
-                );
-
-                if (result != JOptionPane.OK_OPTION) {
+                if (!GameDialog.enterRoom(this, null, field)) {
                     return;
                 }
 
@@ -146,25 +138,7 @@ public class LobbyPanel extends JPanel {
             JTextField idField = new JTextField();
             JPasswordField pwField = new JPasswordField();
 
-            JPanel form = new JPanel(
-                new GridLayout(0, 1, 5, 5)
-            );
-
-            form.add(new JLabel("방 번호"));
-            form.add(idField);
-
-            form.add(new JLabel("방 비밀번호 (공개방이면 빈칸)"));
-            form.add(pwField);
-
-            int result = JOptionPane.showConfirmDialog(
-                this,
-                form,
-                "번호로 방 입장",
-                JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE
-            );
-
-            if (result != JOptionPane.OK_OPTION) {
+            if (!GameDialog.enterRoom(this, idField, pwField)) {
                 return;
             }
 
@@ -202,8 +176,8 @@ public class LobbyPanel extends JPanel {
                 throw new NumberFormatException();
             }
         } catch (NumberFormatException ex) {
-            JOptionPane.showMessageDialog(
-                this, "방 번호는 1 이상의 숫자여야 합니다."
+            GameDialog.notice(
+                this, "방 입장 안내", "방 번호는 1 이상의 숫자여야 합니다."
             );
             return;
         }
@@ -211,8 +185,8 @@ public class LobbyPanel extends JPanel {
         if (!password.isEmpty()
                 && !password.matches("[0-9]{4}")) {
 
-            JOptionPane.showMessageDialog(
-                this, "방 비밀번호는 숫자 4자리여야 합니다."
+            GameDialog.notice(
+                this, "방 입장 안내", "방 비밀번호는 숫자 4자리여야 합니다."
             );
             return;
         }

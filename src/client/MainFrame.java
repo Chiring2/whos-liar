@@ -2,19 +2,23 @@
 package client;
 
 import java.awt.CardLayout;
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.GridLayout;
 import java.awt.Dimension;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.util.concurrent.ExecutionException;
-import java.awt.Color;
-import java.awt.Font;
 
-import javax.swing.UIManager;
-import javax.swing.plaf.FontUIResource;
-import javax.swing.plaf.ColorUIResource;
 import javax.swing.JFrame;
-import javax.swing.JOptionPane;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.SwingConstants;
+import java.awt.FlowLayout;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
@@ -34,6 +38,7 @@ public class MainFrame extends JFrame {
     private final LoginPanel loginPanel;
     private final RegisterPanel registerPanel;
     private final LobbyPanel lobbyPanel;
+    private final java.util.Map<String, String> lobbyModes = new java.util.HashMap<>();
     private final MyPagePanel myPagePanel;
     private int myAvatar = 0;
     private final WaitingRoomPanel waitingRoomPanel;
@@ -73,7 +78,7 @@ public class MainFrame extends JFrame {
 
     	// 게임 창 크기 고정
     	setResizable(false);
-    	setSize(1200, 750);
+    	setSize(Theme.WINDOW_WIDTH, Theme.WINDOW_HEIGHT);
     	setLocationRelativeTo(null);
 
         setDefaultCloseOperation(
@@ -89,6 +94,7 @@ public class MainFrame extends JFrame {
         loginPanel = new LoginPanel(this);
         registerPanel = new RegisterPanel(this);
         lobbyPanel = new LobbyPanel(this);
+        arrangeLobby(lobbyPanel, lobbyModes);
         myPagePanel = new MyPagePanel(this::sendMyPage, this::showLobby);
 
         waitingRoomPanel =
@@ -176,6 +182,219 @@ public class MainFrame extends JFrame {
         currentScreen = "REGISTER";
         cardLayout.show(mainPanel, "REGISTER");
         registerPanel.playPageTurn(page);
+    }
+
+    // 로비가 만든 버튼과 내 정보 라벨을 재배치해 기존 액션과 갱신 대상을 유지한다.
+    static void arrangeLobby(LobbyPanel lobby, java.util.Map<String, String> modes) {
+        BorderLayout layout = (BorderLayout) lobby.getLayout();
+        JPanel top = (JPanel) layout.getLayoutComponent(BorderLayout.NORTH);
+        BorderLayout topLayout = (BorderLayout) top.getLayout();
+        JPanel identity = (JPanel) topLayout.getLayoutComponent(BorderLayout.WEST);
+        JPanel toolbar = (JPanel) topLayout.getLayoutComponent(BorderLayout.EAST);
+        JButton logout = (JButton) layout.getLayoutComponent(BorderLayout.SOUTH);
+        JScrollPane rooms = (JScrollPane) layout.getLayoutComponent(BorderLayout.CENTER);
+        JLabel title = (JLabel) identity.getComponent(0);
+        JLabel profile = (JLabel) identity.getComponent(1);
+
+        Theme.styleTitle(title);
+        title.setText("사건 파일 서랍");
+        JPanel heading = new JPanel(new GridLayout(1, 3));
+        Theme.styleSurface(heading);
+        heading.setBackground(Theme.NAVY);
+        JLabel count = new JLabel("", SwingConstants.CENTER);
+        count.setFont(Theme.BUTTON_FONT);
+        count.setForeground(Theme.PRIMARY);
+        JLabel brand = new JLabel("W H O ’ S   L I A R", SwingConstants.RIGHT);
+        brand.setFont(Theme.SECTION_FONT);
+        brand.setForeground(Theme.MUTED);
+        heading.add(title);
+        heading.add(count);
+        heading.add(brand);
+
+        JPanel account = new JPanel(new GridLayout(1, 0, 8, 0));
+        JPanel roomActions = new JPanel(new GridLayout(0, 1, 0, 8));
+        account.setOpaque(false);
+        roomActions.setOpaque(false);
+        JButton selectedJoin = null;
+        for (Component item : toolbar.getComponents()) {
+            JButton button = (JButton) item;
+            if ("마이페이지".equals(button.getText())) {
+                styleLobbyButton(button);
+                account.add(button);
+            } else if ("선택한 방 입장".equals(button.getText())) {
+                selectedJoin = button;
+            } else {
+                Theme.styleButton(button, "방 만들기".equals(button.getText())
+                    ? Theme.ButtonType.PRIMARY : Theme.ButtonType.SECONDARY);
+                roomActions.add(button);
+            }
+        }
+        styleLobbyButton(logout);
+        account.add(logout);
+
+        JPanel profileBlock = new JPanel(new BorderLayout(0, Theme.GAP));
+        profileBlock.setOpaque(false);
+        profile.setFont(Theme.BUTTON_FONT);
+        profile.setBorder(Theme.surfaceBorder(Theme.GAP));
+        profileBlock.add(profile, BorderLayout.NORTH);
+        profileBlock.add(account, BorderLayout.CENTER);
+
+        JPanel actions = new JPanel(new BorderLayout(0, Theme.PADDING));
+        actions.setOpaque(false);
+        actions.add(profileBlock, BorderLayout.NORTH);
+        actions.add(roomActions, BorderLayout.CENTER);
+        JPanel sidebar = new JPanel(new BorderLayout());
+        Theme.styleSurface(sidebar);
+        sidebar.setPreferredSize(new Dimension(285, 0));
+        sidebar.add(actions, BorderLayout.NORTH);
+
+        lobby.remove(top);
+        lobby.remove(rooms);
+        lobby.add(heading, BorderLayout.NORTH);
+        lobby.add(sidebar, BorderLayout.EAST);
+        JTable table = (JTable) rooms.getViewport().getView();
+        RoomShelf shelf = new RoomShelf(table, selectedJoin, count, modes);
+        JScrollPane scroll = new JScrollPane(shelf,
+            JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getVerticalScrollBar().setUnitIncrement(20);
+        lobby.add(scroll, BorderLayout.CENTER);
+    }
+
+    private static final class RoomShelf extends JPanel {
+        private final JTable table;
+        private final JButton selectedJoin;
+        private final JLabel count;
+        private boolean pending;
+
+        private final java.util.Map<String, String> modes;
+
+        RoomShelf(JTable table, JButton selectedJoin, JLabel count, java.util.Map<String, String> modes) {
+            super(new BorderLayout());
+            this.modes = modes;
+            this.table = table;
+            this.selectedJoin = selectedJoin;
+            this.count = count;
+            Theme.stylePanel(this);
+            // 방 목록 수신 시 여러 행이 연속 추가되므로 한 번만 다시 그린다.
+            table.getModel().addTableModelListener(event -> {
+                if (pending) return;
+                pending = true;
+                SwingUtilities.invokeLater(() -> {
+                    pending = false;
+                    rebuild();
+                });
+            });
+            rebuild();
+        }
+
+        @Override public Dimension getPreferredSize() {
+            return new Dimension(1, super.getPreferredSize().height);
+        }
+
+        private void rebuild() {
+            removeAll();
+            int size = table.getRowCount();
+            count.setText("방 " + size + "개");
+            if (size == 0) {
+                JLabel empty = new JLabel("아직 열린 방이 없습니다.", SwingConstants.CENTER);
+                Theme.styleHint(empty);
+                add(empty, BorderLayout.CENTER);
+            } else {
+                JPanel grid = new JPanel(new GridLayout(0, 2, Theme.GAP, Theme.PADDING));
+                grid.setOpaque(false);
+                for (int row = 0; row < size; row++) grid.add(card(row));
+                add(grid, BorderLayout.NORTH);
+            }
+            revalidate();
+            repaint();
+        }
+
+        private JPanel card(int row) {
+            String id = table.getValueAt(row, 0).toString();
+            String state = table.getValueAt(row, 3).toString();
+            boolean playing = "게임 중".equals(state);
+            JLabel tab = new JLabel("CASE #" + id);
+            tab.setOpaque(true);
+            tab.setBackground(Theme.SELECTION);
+            tab.setForeground(Theme.TEXT);
+            tab.setFont(Theme.BUTTON_FONT);
+            tab.setBorder(BorderFactory.createEmptyBorder(4, 12, 4, 12));
+            JPanel tabRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            tabRow.setOpaque(false);
+            tabRow.add(tab);
+
+            JLabel name = new JLabel();
+            name.putClientProperty("html.disable", true);
+            name.setText(table.getValueAt(row, 1).toString());
+            Theme.styleSection(name);
+            name.setForeground(playing ? Theme.MUTED : PaperFormPanel.INK);
+            name.setToolTipText(name.getText());
+            JLabel details = new JLabel(table.getValueAt(row, 2) + "명  ·  " + state
+                + "  ·  " + table.getValueAt(row, 4));
+            details.setFont(Theme.BODY_FONT);
+            details.setForeground(playing ? Theme.MUTED : PaperFormPanel.INK_SUB);
+            JButton enter = Theme.button("입장", Theme.ButtonType.SECONDARY);
+            enter.getAccessibleContext().setAccessibleName(id + "번 방 입장");
+            enter.setEnabled(!playing);
+            enter.addActionListener(event -> {
+                // 갱신 직전 클릭도 현재 방 번호로 찾아 기존 비밀번호 및 입장 검사를 거친다.
+                for (int index = 0; index < table.getRowCount(); index++) {
+                    if (id.equals(table.getValueAt(index, 0))) {
+                        table.setRowSelectionInterval(index, index);
+                        selectedJoin.doClick(0);
+                        return;
+                    }
+                }
+            });
+            JPanel bottom = new JPanel(new BorderLayout(8, 0));
+            bottom.setOpaque(false);
+            bottom.add(details, BorderLayout.CENTER);
+            bottom.add(enter, BorderLayout.EAST);
+            JPanel body = new JPanel(new BorderLayout(0, Theme.GAP));
+            Theme.styleSurface(body);
+            if (!playing) body.setBackground(PaperFormPanel.PAPER);
+            JPanel firstLine = new JPanel(new BorderLayout(8, 0));
+            firstLine.setOpaque(false);
+            firstLine.add(name, BorderLayout.CENTER);
+            String mode = modes.get(id);
+            JLabel badge = new JLabel(mode == null ? "모드 · 입장 후 확인"
+                : WaitingRoomPanel.getModeName(mode) + " 모드");
+            Theme.styleHint(badge);
+            badge.setForeground(playing ? Theme.PRIMARY : PaperFormPanel.INK_BRASS);
+            firstLine.add(badge, BorderLayout.EAST);
+            body.add(firstLine, BorderLayout.NORTH);
+            body.add(bottom, BorderLayout.SOUTH);
+            JPanel folder = new JPanel(new BorderLayout());
+            folder.setOpaque(false);
+            folder.add(tabRow, BorderLayout.NORTH);
+            folder.add(body, BorderLayout.CENTER);
+            return folder;
+        }
+    }
+
+    private static void styleLobbyButton(JButton button) {
+        Theme.styleButton(button, Theme.ButtonType.SECONDARY);
+        button.setBorderPainted(true);
+        button.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(Theme.PRIMARY),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+    }
+
+    static void updateLobbyRooms(LobbyPanel lobbyPanel, java.util.Map<String, String> lobbyModes, String data) {
+        lobbyModes.clear();
+        java.util.StringJoiner rooms = new java.util.StringJoiner(";");
+        for (String room : data.split(";")) {
+            // 기존 다섯 필드는 LobbyPanel에 전달하고, 선택적인 여섯째 모드는 카드에 표시한다.
+            String[] fields = room.split(",", -1);
+            if (fields.length == 6) {
+                lobbyModes.put(fields[0], fields[5]);
+                rooms.add(room.substring(0, room.lastIndexOf(',')));
+            } else {
+                rooms.add(room);
+            }
+        }
+        lobbyPanel.updateRoomList(rooms.toString());
     }
 
     public void showLobby() {
@@ -348,8 +567,8 @@ public class MainFrame extends JFrame {
             return;
         }
 
-        JOptionPane.showMessageDialog(
-            this,
+        GameDialog.notice(
+            this, "연결 안내",
             reason
         );
     }
@@ -474,17 +693,13 @@ public class MainFrame extends JFrame {
                 break;
             case Protocol.FRIEND_REQUEST:
                 myPagePanel.addRequest(detail);
-                JOptionPane pane = new JOptionPane(detail + "님의 친구 요청이 도착했습니다.",
-                    JOptionPane.INFORMATION_MESSAGE);
-                javax.swing.JDialog notice = pane.createDialog(this, "친구 요청");
-                notice.setModal(false);
-                notice.setVisible(true);
+                GameDialog.friendRequest(this, detail);
                 break;
 
             // 로비 방 목록
             case Protocol.ROOM_LIST:
 
-                lobbyPanel.updateRoomList(detail);
+                updateLobbyRooms(lobbyPanel, lobbyModes, detail);
 
                 break;
 
@@ -505,8 +720,8 @@ public class MainFrame extends JFrame {
             // 방 입장 실패
             case Protocol.ROOM_JOIN_FAIL:
 
-                JOptionPane.showMessageDialog(
-                    this,
+                GameDialog.notice(
+                    this, "방 입장 안내",
                     "방 입장 실패: " + detail
                 );
 
@@ -631,12 +846,7 @@ public class MainFrame extends JFrame {
                     if (detail.contains("중단")
                             || detail.contains("종료")) {
 
-                        JOptionPane.showMessageDialog(
-                            this,
-                            detail,
-                            "게임 안내",
-                            JOptionPane.INFORMATION_MESSAGE
-                        );
+                        GameDialog.notice(this, detail);
                     }
                 }
 
@@ -1306,8 +1516,8 @@ public class MainFrame extends JFrame {
 
                 if (pendingAction.isEmpty()) {
 
-                    JOptionPane.showMessageDialog(
-                        this,
+                    GameDialog.notice(
+                        this, "연결 안내",
                         "서버 오류: " + detail
                     );
 
@@ -1428,8 +1638,8 @@ public class MainFrame extends JFrame {
             showLogin();
         }
 
-        JOptionPane.showMessageDialog(
-            this,
+        GameDialog.notice(
+            this, "연결 안내",
             reason
         );
     }
@@ -1464,8 +1674,8 @@ public class MainFrame extends JFrame {
 
         } catch (IOException e) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "연결 안내",
                 "방 생성 요청 실패: " + e.getMessage()
             );
 
@@ -1489,8 +1699,8 @@ public class MainFrame extends JFrame {
 
         } catch (IOException e) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "방 입장 안내",
                 "방 입장 요청 실패: " + e.getMessage()
             );
         }
@@ -1557,8 +1767,8 @@ public class MainFrame extends JFrame {
 
         } catch (IOException e) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "연결 안내",
                 "서버 요청 실패: " + e.getMessage()
             );
         }
@@ -1646,8 +1856,8 @@ public class MainFrame extends JFrame {
 
         } catch (IOException e) {
 
-            JOptionPane.showMessageDialog(
-                this,
+            GameDialog.notice(
+                this, "연결 안내",
                 "방 목록 요청 실패: " + e.getMessage()
             );
         }
@@ -1668,63 +1878,12 @@ public class MainFrame extends JFrame {
     }
 
 
-    // 전체 GUI 공통 스타일
-    private static void applyUiStyle() {
-
-    	FontUIResource normalFont =
-    			new FontUIResource(
-    				"SansSerif", Font.PLAIN, 14
-    			);
-
-    	FontUIResource boldFont =
-    			new FontUIResource(
-    				"SansSerif", Font.BOLD, 14
-    			);
-
-    	// 공통 글꼴
-    	UIManager.put("Label.font", normalFont);
-    	UIManager.put("Button.font", boldFont);
-    	UIManager.put("TextField.font", normalFont);
-    	UIManager.put("PasswordField.font", normalFont);
-    	UIManager.put("TextArea.font", normalFont);
-    	UIManager.put("Table.font", normalFont);
-    	UIManager.put("TableHeader.font", boldFont);
-    	UIManager.put("List.font", normalFont);
-    	UIManager.put("ComboBox.font", normalFont);
-    	UIManager.put("Spinner.font", normalFont);
-    	UIManager.put("OptionPane.messageFont", normalFont);
-    	UIManager.put("OptionPane.buttonFont", boldFont);
-
-    	// 밝은 회색 계열 배경
-    	UIManager.put(
-    		"Panel.background",
-    			new ColorUIResource(
-    					new Color(245, 247, 250)
-    				)
-    	);
-
-    	// 어두운 남색 계열 글자
-    	UIManager.put(
-    		"Label.foreground",
-    			new ColorUIResource(
-    					new Color(35, 48, 66)
-    				)
-    	);
-
-    	UIManager.put(
-    		"Button.foreground",
-    			new ColorUIResource(
-    					new Color(35, 48, 66)
-    				)
-    	);
-    }
-
     // 프로그램 실행
     public static void main(String[] args) {
 
     	SwingUtilities.invokeLater(() -> {
 
-    		applyUiStyle();
+    		Theme.install();
 
     		new MainFrame();
     	});

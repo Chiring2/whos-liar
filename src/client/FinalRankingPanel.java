@@ -4,7 +4,6 @@ package client;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
 
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -15,8 +14,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.border.EmptyBorder;
-import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 public class FinalRankingPanel extends JPanel {
@@ -48,79 +45,42 @@ public class FinalRankingPanel extends JPanel {
 
     public FinalRankingPanel() {
 
-        setLayout(new BorderLayout(12, 12));
-        setBorder(new EmptyBorder(20, 20, 20, 20));
+        setOpaque(false);
+        setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+        setBorder(Theme.padding(Theme.GAP));
 
         // 상단 제목
         JLabel titleLabel = new JLabel(
-            "WHO'S LIAR? - 최종 순위",
+            "최종 순위",
             SwingConstants.CENTER
         );
 
-        titleLabel.setFont(
-            new Font("SansSerif", Font.BOLD, 25)
-        );
-
-        statusLabel.setFont(
-            new Font("SansSerif", Font.PLAIN, 17)
-        );
+        Theme.styleTitle(titleLabel);
+        statusLabel.setFont(Theme.BODY_FONT);
+        statusLabel.setForeground(Theme.MUTED);
 
         JPanel heading = new JPanel(
             new BorderLayout(0, 12)
         );
 
+        heading.setOpaque(false);
         heading.add(titleLabel, BorderLayout.NORTH);
         heading.add(statusLabel, BorderLayout.SOUTH);
 
         add(heading, BorderLayout.NORTH);
 
         // 최종 순위 표
-        JTable rankingTable = new JTable(rankingModel);
+        JTable rankingTable = new PaperScoreTable(rankingModel, 1, true);
+        rankingTable.getColumnModel().getColumn(0).setPreferredWidth(70);
+        rankingTable.getColumnModel().getColumn(1).setPreferredWidth(235);
+        rankingTable.getColumnModel().getColumn(2).setPreferredWidth(105);
+        JScrollPane scroll = new JScrollPane(rankingTable);
+        Theme.styleScroll(scroll);
+        scroll.getViewport().setBackground(PaperFormPanel.PAPER);
+        add(scroll, BorderLayout.CENTER);
 
-        rankingTable.setRowHeight(42);
-        rankingTable.setFont(
-            new Font("SansSerif", Font.PLAIN, 17)
-        );
-
-        rankingTable.getTableHeader().setFont(
-            new Font("SansSerif", Font.BOLD, 16)
-        );
-
-        rankingTable.getTableHeader()
-            .setReorderingAllowed(false);
-
-        rankingTable.setRowSelectionAllowed(false);
-        rankingTable.setFocusable(false);
-        rankingTable.setFillsViewportHeight(true);
-
-        // 순위와 점수를 가운데 정렬
-        DefaultTableCellRenderer centered =
-            new DefaultTableCellRenderer();
-
-        centered.setHorizontalAlignment(
-            SwingConstants.CENTER
-        );
-
-        rankingTable.getColumnModel()
-            .getColumn(0).setCellRenderer(centered);
-
-        rankingTable.getColumnModel()
-            .getColumn(2).setCellRenderer(centered);
-
-        rankingTable.getColumnModel()
-            .getColumn(0).setPreferredWidth(80);
-
-        rankingTable.getColumnModel()
-            .getColumn(1).setPreferredWidth(220);
-
-        rankingTable.getColumnModel()
-            .getColumn(2).setPreferredWidth(120);
-
-        add(
-            new JScrollPane(rankingTable),
-            BorderLayout.CENTER
-        );
-
+        Theme.styleButton(returnButton, Theme.ButtonType.PRIMARY);
+        Theme.styleButton(leaveButton, Theme.ButtonType.SECONDARY);
         // 대기실 복귀 버튼
         returnButton.setEnabled(false);
         returnButton.setPreferredSize(
@@ -143,10 +103,14 @@ public class FinalRankingPanel extends JPanel {
         });
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        buttons.setOpaque(false);
         buttons.add(returnButton);
         buttons.add(leaveButton);
 
         JPanel footer = new JPanel(new BorderLayout(0, 5));
+        footer.setOpaque(false);
+        autoReturnLabel.setFont(Theme.BODY_FONT);
+        autoReturnLabel.setForeground(Theme.MUTED);
         footer.add(autoReturnLabel, BorderLayout.NORTH);
         footer.add(buttons, BorderLayout.SOUTH);
         add(footer, BorderLayout.SOUTH);
@@ -250,7 +214,7 @@ public class FinalRankingPanel extends JPanel {
 
         statusLabel.setText(
             position > 0
-                ? "게임이 종료되었습니다. 최종 점수를 확인하세요."
+                ? "참가자 " + position + "명의 최종 점수"
                 : "최종 점수 정보가 없습니다."
         );
 
@@ -279,6 +243,7 @@ public class FinalRankingPanel extends JPanel {
 
         SwingUtilities.invokeLater(() -> {
 
+            Theme.install();
             JFrame frame = new JFrame(
                 "Who's Liar - 최종 순위 미리보기"
             );
