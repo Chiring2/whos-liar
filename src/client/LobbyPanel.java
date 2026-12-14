@@ -312,15 +312,13 @@ public class LobbyPanel extends JPanel {
         RoomList() {
             MouseAdapter mouse = new MouseAdapter() {
                 @Override
+                // 두 번째 누름에서 바로 들어간다. mouseClicked는 누르는 사이 손이 1픽셀만 밀려도 오지 않아서 쓰지 않는다
                 public void mousePressed(MouseEvent e) {
-                    selected = at(e.getY());
-                    repaint();
-                }
-
-                @Override
-                public void mouseClicked(MouseEvent e) {
                     Room r = at(e.getY());
-                    if (r != null && e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) enter(r);
+                    boolean again = r != null && r == selected;
+                    selected = r;
+                    repaint();
+                    if (again && e.getClickCount() >= 2 && SwingUtilities.isLeftMouseButton(e)) enter(r);
                 }
 
                 @Override

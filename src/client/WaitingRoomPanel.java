@@ -1,10 +1,14 @@
 package client;
 
+import static client.PaperDesk.drawDesk;
+import static client.PaperDesk.smooth;
+
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -15,6 +19,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.RenderingHints;
+import java.awt.geom.Ellipse2D;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -77,8 +82,9 @@ public class WaitingRoomPanel extends JPanel {
     private final JTextPane chatArea = new JTextPane();
     private final JTextField chatField = new JTextField();
 
+    // 종이 위 황동 테두리 명판. 방 나가기보다 눈에 먼저 들어오게 크게 둔다
     private final JButton startButton =
-        new JButton("게임 시작");
+        new PlaqueButton("게임 시작", "방장만 누를 수 있어요");
 
     private final JLabel hintLabel =
         new JLabel(" ", SwingConstants.CENTER);
@@ -207,23 +213,28 @@ public class WaitingRoomPanel extends JPanel {
         chatColumn.add(paper, BorderLayout.CENTER);
         chatColumn.add(emojiRow, BorderLayout.SOUTH);
 
-        // 아래 오른쪽: 방 설정 + 버튼
+        // 아래 오른쪽: 방 설정과 버튼을 밝은 종이 한 장에 모은다 (어두운 바탕 위에서 잘 보이게)
+        PaperPanel side = new PaperPanel(new BorderLayout());
+        side.setBorder(new EmptyBorder(16, 22, 16, 22));
+        side.setPreferredSize(new Dimension(330, 0));
+
         JPanel settings = new JPanel(new GridBagLayout());
-        settings.setBackground(Theme.NAVY);
-        settings.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(Theme.BORDER),
-            new EmptyBorder(16, 20, 14, 20)));
+        settings.setOpaque(false);
 
         JLabel settingsTitle = new JLabel("방 설정");
-        settingsTitle.setFont(Theme.titleFont(Font.BOLD, 18));
-        settingsTitle.setForeground(Theme.TEXT);
+        settingsTitle.setFont(Theme.titleFont(Font.BOLD, 19));
+        settingsTitle.setForeground(PaperFormPanel.INK);
+        settingsTitle.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, 1, 0, PAPER_LINE),
+            new EmptyBorder(0, 0, 8, 0)));
 
         GridBagConstraints c = new GridBagConstraints();
         c.gridx = 0;
         c.gridy = 0;
         c.gridwidth = 2;
-        c.anchor = GridBagConstraints.WEST;
-        c.insets = new Insets(0, 0, 10, 0);
+        c.weightx = 1;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.insets = new Insets(0, 0, 14, 0);
         settings.add(settingsTitle, c);
 
         addSetting(settings, "최대 인원", maxValue, 1);
@@ -232,50 +243,41 @@ public class WaitingRoomPanel extends JPanel {
         addSetting(settings, "모드", modeValue, 4);
         addSetting(settings, "방장", hostValue, 5);
 
-        JButton leaveButton =
-            Theme.button("방 나가기", Theme.ButtonType.SECONDARY);
+        // 실수로 누르지 않게 나가기는 작은 글자 버튼으로 둔다
+        JButton leaveButton = new TextButton("←  방 나가기");
 
-        Theme.styleButton(startButton, Theme.ButtonType.PRIMARY);
-        startButton.setFont(Theme.font(Font.BOLD, 16));
-        leaveButton.setFont(Theme.font(Font.BOLD, 16));
-        leaveButton.setBorder(BorderFactory.createLineBorder(Theme.PRIMARY, 1));
-
-        hintLabel.setFont(Theme.font(Font.PLAIN, 12));
-        hintLabel.setForeground(Theme.TEXT);
+        hintLabel.setFont(Theme.font(Font.BOLD, 12));
+        hintLabel.setForeground(PaperFormPanel.INK_SUB);
 
         ruleLabel.setFont(Theme.font(Font.PLAIN, 11));
-        ruleLabel.setForeground(Theme.MUTED);
+        ruleLabel.setForeground(INK_FAINT);
 
-        JPanel side = new JPanel();
-        side.setOpaque(false);
-        side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
-        side.setPreferredSize(new Dimension(330, 0));
+        JPanel actions = new JPanel();
+        actions.setOpaque(false);
+        actions.setLayout(new BoxLayout(actions, BoxLayout.Y_AXIS));
 
         for (JComponent comp : new JComponent[] {
-                settings, startButton, leaveButton, hintLabel, ruleLabel}) {
+                startButton, leaveButton, hintLabel, ruleLabel}) {
 
             comp.setAlignmentX(Component.CENTER_ALIGNMENT);
         }
 
-        settings.setMaximumSize(new Dimension(Integer.MAX_VALUE, 230));
-        startButton.setPreferredSize(new Dimension(330, 50));
-        leaveButton.setPreferredSize(new Dimension(330, 50));
-        startButton.setMinimumSize(new Dimension(100, 50));
-        leaveButton.setMinimumSize(new Dimension(100, 50));
-        startButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
-        leaveButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
+        startButton.setPreferredSize(new Dimension(300, 62));
+        startButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 62));
+        leaveButton.setPreferredSize(new Dimension(300, 30));
+        leaveButton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
         hintLabel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 22));
         ruleLabel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 18));
 
-        side.add(settings);
-        side.add(Box.createVerticalStrut(14));
-        side.add(startButton);
-        side.add(Box.createVerticalStrut(10));
-        side.add(leaveButton);
-        side.add(Box.createVerticalStrut(10));
-        side.add(hintLabel);
-        side.add(ruleLabel);
-        side.add(Box.createVerticalGlue());
+        actions.add(hintLabel);
+        actions.add(ruleLabel);
+        actions.add(Box.createVerticalStrut(12));
+        actions.add(startButton);
+        actions.add(Box.createVerticalStrut(8));
+        actions.add(leaveButton);
+
+        side.add(settings, BorderLayout.NORTH);
+        side.add(actions, BorderLayout.SOUTH);
 
         JPanel bottom = new JPanel(new BorderLayout(20, 0));
         bottom.setOpaque(false);
@@ -308,11 +310,18 @@ public class WaitingRoomPanel extends JPanel {
         });
     }
 
+    // 로비·마이페이지와 같은 불빛 든 책상 바탕
+    @Override
+    protected void paintComponent(Graphics graphics) {
+
+        drawDesk(smooth(graphics), getWidth(), getHeight());
+    }
+
     private static JLabel settingValue() {
 
         JLabel label = new JLabel("-");
         label.setFont(Theme.font(Font.BOLD, 13));
-        label.setForeground(Theme.TEXT);
+        label.setForeground(PaperFormPanel.INK);
         return label;
     }
 
@@ -321,7 +330,7 @@ public class WaitingRoomPanel extends JPanel {
 
         JLabel label = new JLabel(name);
         label.setFont(Theme.font(Font.PLAIN, 13));
-        label.setForeground(Theme.MUTED);
+        label.setForeground(PaperFormPanel.INK_SUB);
 
         GridBagConstraints c = new GridBagConstraints();
         c.gridy = row;
@@ -847,6 +856,97 @@ public class WaitingRoomPanel extends JPanel {
             g.fillRect(0, 0, getWidth(), getHeight());
             g.dispose();
             super.paintComponent(graphics);
+        }
+    }
+
+    // ===================== 버튼 =====================
+
+    private static void plain(JButton b) {
+
+        b.setContentAreaFilled(false);
+        b.setBorderPainted(false);
+        b.setFocusPainted(false);
+        b.setOpaque(false);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+    }
+
+    // 진갈색 판 + 황동 테두리. 누를 수 없을 때(방장 아님, 카운트다운 중)는 흐린 갈색으로 바뀐다
+    private static class PlaqueButton extends JButton {
+
+        private final String sub;
+
+        PlaqueButton(String text, String sub) {
+            super(text);
+            this.sub = sub;
+            plain(this);
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+
+            Graphics2D g = smooth(graphics);
+            boolean on = isEnabled();
+            int w = getWidth() - 3;
+            int h = getHeight() - 4;
+
+            g.setColor(new Color(0, 0, 0, 70));
+            g.fillRect(2, 4, w, h);
+
+            Color top = !on ? new Color(0x8A7C69)
+                : getModel().isRollover() ? new Color(0x4A3D33) : new Color(0x40342B);
+            Color bottom = on ? new Color(0x2A221C) : new Color(0x7A6D5C);
+            g.setPaint(new GradientPaint(0, 0, top, 0, h, bottom));
+            g.fillRect(0, 0, w, h);
+
+            Color line = on ? new Color(0xB8914A) : new Color(0xB3A58E);
+            g.setColor(line);
+            g.setStroke(new BasicStroke(1.2f));
+            g.drawRect(5, 5, w - 11, h - 11);
+            for (int[] p : new int[][] {{10, 10}, {w - 11, 10}, {10, h - 11}, {w - 11, h - 11}}) {
+                g.fill(new Ellipse2D.Float(p[0] - 2, p[1] - 2, 4, 4));
+            }
+
+            g.setFont(Theme.titleFont(Font.BOLD, 20));
+            FontMetrics fm = g.getFontMetrics();
+            int y = h / 2 + 2;
+            g.setColor(on ? new Color(0xF1E6D0) : new Color(0xE8DDC8));
+            g.drawString(getText(), (w - fm.stringWidth(getText())) / 2, y);
+
+            g.setFont(Theme.font(Font.PLAIN, 11));
+            fm = g.getFontMetrics();
+            g.setColor(on ? new Color(0xC9B48A) : new Color(0xE0D4BC));
+            g.drawString(sub, (w - fm.stringWidth(sub)) / 2, y + 18);
+
+            g.dispose();
+        }
+    }
+
+    // 글자만 있는 버튼. 마우스를 올리면 진해지고 밑줄이 생긴다
+    private static class TextButton extends JButton {
+
+        TextButton(String text) {
+            super(text);
+            plain(this);
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+
+            Graphics2D g = smooth(graphics);
+            boolean hot = getModel().isRollover();
+
+            g.setFont(Theme.font(Font.BOLD, 13));
+            FontMetrics fm = g.getFontMetrics();
+            int x = (getWidth() - fm.stringWidth(getText())) / 2;
+            int y = getHeight() / 2 + fm.getAscent() / 2 - 2;
+
+            g.setColor(hot ? PaperFormPanel.INK : PaperFormPanel.INK_SUB);
+            g.drawString(getText(), x, y);
+            if (hot) {
+                g.drawLine(x, y + 3, x + fm.stringWidth(getText()), y + 3);
+            }
+
+            g.dispose();
         }
     }
 
