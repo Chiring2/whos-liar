@@ -37,3 +37,6 @@ out/
 .classpath
 .settings/
 bin/
+
+#api 키
+api_key.txt
