@@ -12,11 +12,10 @@ import client.Theme;
 
 /*
  * 설명 클로즈업 연출 (6주차 애니메이션, 조현규)
- * 발언자 캐릭터를 크게 비추고(스포트라이트), 설명이 오면 말풍선에 큰 글씨로 한 글자씩 써 준다.
+ * 발언자 캐릭터를 크게 비추고(스포트라이트), 설명이 오면 머리 위 말풍선에 큰 글씨로 한 글자씩 써 준다.
  * 아래 막대는 남은 발언 시간. 설명이 온 뒤에는 서버가 2초(Game.SPEECH_SHOW_MILLIS) 보여 주고 다음 차례로 넘긴다.
  *
- * 캐릭터 번호는 TableScene과 같은 규칙(참가자 목록 순서 i → (i % 6) + 1)이라
- * 자유 채팅·투표 장면과 같은 사람이 같은 캐릭터로 나온다. 목록이 없으면 닉네임으로 고정 번호를 정한다.
+ * 캐릭터 번호는 CharacterArt.numberOf(프로필 사진 번호)라 자유 채팅·투표 장면과 같은 사람이 같은 캐릭터로 나온다.
  */
 public final class SpeakerCloseupScene implements Scene {
 
@@ -38,20 +37,9 @@ public final class SpeakerCloseupScene implements Scene {
     public SpeakerCloseupScene(String speaker, int seconds, String players) {
         this.speaker = speaker == null ? "" : speaker;
         this.seconds = Math.max(1, seconds);
-        this.character = characterOf(this.speaker, players);
-    }
-
-    private static int characterOf(String speaker, String players) {
-        List<String> names = new ArrayList<>();
-        if (players != null) {
-            for (String entry : players.split(",")) {
-                String name = entry.trim();
-                if (!name.isEmpty() && !names.contains(name)) names.add(name);
-            }
-        }
-        int index = names.indexOf(speaker);
-        if (index < 0) index = Math.floorMod(speaker.hashCode(), 6);
-        return (index % 6) + 1;
+        // 테이블·결과 장면과 같은 사람이 나오게 프로필 사진 번호를 먼저 쓴다(예린)
+        CharacterArt.rememberPlayers(players);
+        this.character = CharacterArt.numberOf(this.speaker);
     }
 
     public void onSpeech(String name, String message) {
@@ -69,136 +57,103 @@ public final class SpeakerCloseupScene implements Scene {
         return false;   // 다음 차례(새 클로즈업)나 자유 채팅 장면이 올 때까지 유지
     }
 
+    /**
+     * 정체 공개와 같은 클로즈업 틀(데모 좌표 1260x830): 가운데 인물 위로 말풍선이 뜨고 설명이 한 글자씩 써진다.
+     * 남은 발언 시간은 말풍선 옆 회중시계로 보여 준다(예린, 12/16).
+     */
     @Override public void paint(Graphics2D g, int w, int h) {
-        Motion.smooth(g);
-        Motion.backdrop(g, w, h);
         long t = Motion.since(start);
         String said = speech;
         boolean hasSpeech = !said.isEmpty();
         boolean timeout = "시간 초과".equals(said);
-
-        float in = Motion.easeOut(Motion.progress(t, 0, ENTER));
-        int figureX = Math.round(Math.min(150, w * 0.2f) - (1 - in) * 120);
-        int figureY = h / 2 + 8;
-
-        // 스포트라이트: 위에서 내려오는 사다리꼴 빛 + 바닥 원
-        Graphics2D light = (Graphics2D) g.create();
-        light.setColor(Motion.alpha(new Color(0xF1E6D0), 0.07f * in));
-        light.fillPolygon(new int[] {figureX - 22, figureX + 22, figureX + 90, figureX - 90},
-                          new int[] {10, 10, h - 12, h - 12}, 4);
-        light.setColor(Motion.alpha(Theme.PRIMARY, 0.18f * in));
-        light.fillOval(figureX - 80, h - 46, 160, 30);
-        light.dispose();
-
-        // 캐릭터 (말하는 중이면 입을 연다. 글자가 써지는 동안 입이 움직인다)
         CharacterArt.Face face = CharacterArt.Face.NORMAL;
-        if (timeout) {
-            face = CharacterArt.Face.SURPRISED;
-        } else if (hasSpeech) {
+        String visible = said;
+        if (timeout) face = CharacterArt.Face.POINTED;
+        else if (hasSpeech) {
             long typed = (System.nanoTime() - speechAt) / 1_000_000L;
-            boolean typing = typed * CHAR_PER_SEC / 1000 < said.length();
-            face = typing && (typed / 120) % 2 == 0 ? CharacterArt.Face.TALKING : CharacterArt.Face.NORMAL;
+            int shown = (int) Math.min(said.codePointCount(0, said.length()), typed * CHAR_PER_SEC / 1000 + 1);
+            visible = said.substring(0, said.offsetByCodePoints(0, shown));
+            if (visible.length() < said.length() && (typed / 120) % 2 == 0) face = CharacterArt.Face.TALKING;
         }
-        float bob = hasSpeech ? 0 : (float) Math.sin(t / 260.0) * 2;   // 생각하는 중엔 살짝 흔들림
-        Graphics2D fig = (Graphics2D) g.create();
-        fig.translate(figureX, figureY + bob);
-        fig.scale(2.6, 2.6);
-        CharacterArt.paint(fig, character, face, false);
-        fig.dispose();
-
-        // 이름표
-        g.setFont(Motion.safe(Theme.font(Font.BOLD, 14), speaker));
-        String name = Motion.fit(g, speaker, 150);
-        int nw = g.getFontMetrics().stringWidth(name) + 18;
-        g.setColor(Motion.alpha(Theme.PRIMARY, in));
-        g.fillRoundRect(figureX - nw / 2, h - 44, nw, 24, 8, 8);
-        g.setColor(Motion.alpha(Theme.NAVY, in));
-        Motion.center(g, name, figureX, h - 27);
-
-        // 말풍선
-        int bx = figureX + 90;
-        int by = 26;
-        int bw = Math.max(120, w - bx - 24);
-        int bh = h - 78;
-        float bubble = Motion.easeOut(Motion.progress(t, 150, ENTER + 150));
-        if (bubble > 0) {
-            Graphics2D b = (Graphics2D) g.create();
-            b.translate(bx, by + bh / 2.0);
-            b.scale(bubble, bubble);
-            b.translate(-bx, -(by + bh / 2.0));
-            b.setColor(Motion.PAPER);
-            b.fillRoundRect(bx, by, bw, bh, 18, 18);
-            b.fillPolygon(new int[] {bx + 2, bx - 16, bx + 2}, new int[] {by + bh / 2 - 12, by + bh / 2 + 4, by + bh / 2 + 10}, 3);
-            b.setColor(Motion.PAPER_DARK);
-            b.setStroke(new BasicStroke(2f));
-            b.drawRoundRect(bx + 4, by + 4, bw - 8, bh - 8, 14, 14);
-            paintBubbleText(b, bx + 22, by, bw - 44, bh, said, hasSpeech, timeout, t);
-            b.dispose();
-        }
-
-        // 남은 시간 막대 (설명이 오면 멈춘다)
         float used = hasSpeech ? Motion.progress((speechAt - start) / 1_000_000L, 0, seconds * 1000L)
                                : Motion.progress(t, 0, seconds * 1000L);
-        int barX = bx;
-        int barW = bw;
-        int barY = h - 34;
-        g.setColor(Theme.BORDER);
-        g.fillRoundRect(barX, barY, barW, 6, 6, 6);
-        Color barColor = used > 0.75f && !hasSpeech ? Theme.DANGER : Theme.PRIMARY;
-        g.setColor(barColor);
-        g.fillRoundRect(barX, barY, Math.round(barW * (1 - used)), 6, 6, 6);
-        g.setFont(Theme.font(Font.PLAIN, 11));
-        g.setColor(Theme.MUTED);
-        String state = hasSpeech ? (timeout ? "시간 초과" : "설명 완료") : "설명 중";
-        g.drawString(state, barX, barY + 20);
+        float in = Motion.easeOut(Motion.progress(t, 0, ENTER));
+
+        StageArt.closeBackdrop(g, w, h);
+        Graphics2D d = (Graphics2D) g.create();
+        d.transform(StageArt.fit(w, h));
+        StageArt.closeFigure(d, character, face, false, false);
+        StageArt.closeTable(d);
+        StageArt.tag(d, speaker, 630, 770, 20, StageArt.GOLD, StageArt.INK, 1);
+        StageArt.tag(d, "설명 차례", 630, 26, 20, StageArt.GOLD, StageArt.INK, 1);
+
+        // 말풍선: 머리 위 가운데, 가는 꼬리가 머리 쪽을 가리킨다
+        double bw = 820, bh = 190, bx = 630 - bw / 2, by = 96;
+        Graphics2D b = (Graphics2D) d.create();
+        b.translate(630, by + bh);
+        b.scale(.85 + .15 * in, .85 + .15 * in);
+        b.translate(-630, -(by + bh));
+        b.setComposite(java.awt.AlphaComposite.SrcOver.derive(in));
+        java.awt.geom.Path2D tail = new java.awt.geom.Path2D.Double();
+        tail.moveTo(618, by + bh - 4);
+        tail.lineTo(630, by + bh + 40);
+        tail.lineTo(642, by + bh - 4);
+        tail.closePath();
+        b.setColor(new Color(0, 0, 0, 100));
+        b.fill(new java.awt.geom.RoundRectangle2D.Double(bx + 6, by + 8, bw, bh, 70, 70));
+        b.setColor(StageArt.PAPER);
+        b.fill(new java.awt.geom.RoundRectangle2D.Double(bx, by, bw, bh, 70, 70));
+        b.fill(tail);
+        if (!hasSpeech) {
+            b.setColor(new Color(0x6B5B48));
+            for (int i = 0; i < 3; i++) {
+                double jump = Math.max(0, Math.sin(t / 180.0 - i * .9)) * 10;
+                b.fill(new java.awt.geom.Ellipse2D.Double(630 - 50 + i * 40 - 10, by + bh / 2 - 22 - jump, 20, 20));
+            }
+            b.setFont(StageArt.font(20));
+            String note = speaker + " 님이 설명을 고민하는 중";
+            b.drawString(note, 630 - b.getFontMetrics().stringWidth(note) / 2f, (float) (by + bh / 2 + 34));
+        } else {
+            b.setFont(StageArt.font(timeout ? 46 : 42));
+            b.setColor(timeout ? StageArt.RED : StageArt.INK);
+            List<String> lines = wrap(timeout ? "시간 초과!" : "“" + visible + (visible.length() < said.length() ? "" : "”"), b.getFontMetrics(), (int) bw - 90);
+            int n = Math.min(2, lines.size());
+            double y0 = by + bh / 2 - (n - 1) * 28 + 15;
+            for (int i = 0; i < n; i++) {
+                String line = lines.get(i);
+                if (i == n - 1 && lines.size() > n) line = Motion.fit(b, line + "…", (int) bw - 90);
+                b.drawString(line, (float) (630 - b.getFontMetrics().stringWidth(line) / 2.0), (float) (y0 + i * 56));
+            }
+        }
+        b.dispose();
+        pocketWatch(d, 1140, by + bh / 2, used, hasSpeech, seconds, in);
+        d.dispose();
     }
 
-    private void paintBubbleText(Graphics2D g, int x, int top, int width, int height,
-                                 String said, boolean hasSpeech, boolean timeout, long t) {
-        if (!hasSpeech) {
-            // 아직 설명 전: 점 세 개가 차례로 뛴다
-            int cy = top + height / 2;
-            for (int i = 0; i < 3; i++) {
-                double phase = (t / 180.0) - i * 0.9;
-                int jump = (int) Math.round(Math.max(0, Math.sin(phase)) * 6);
-                g.setColor(Motion.INK_SUB);
-                g.fillOval(x + i * 22, cy - 6 - jump, 12, 12);
-            }
-            g.setFont(Theme.font(Font.PLAIN, 13));
-            g.drawString(speaker + "님이 설명을 고민하고 있습니다", x + 80, cy + 5);
-            return;
-        }
-        if (timeout) {
-            g.setColor(Theme.DANGER);
-            g.setFont(Theme.titleFont(Font.BOLD, 26));
-            g.drawString("…시간 초과!", x, top + height / 2 + 9);
-            return;
-        }
-        // 타자 효과로 써지는 큰 글씨 (길면 줄을 나누고, 그래도 넘치면 글씨를 줄인다)
-        long typed = (System.nanoTime() - speechAt) / 1_000_000L;
-        int shown = (int) Math.min(said.length(), typed * CHAR_PER_SEC / 1000 + 1);
-        int codeEnd = said.offsetByCodePoints(0, Math.min(shown, said.codePointCount(0, said.length())));
-        String visible = said.substring(0, codeEnd);
-
-        int[] sizes = {26, 22, 18, 15};
-        for (int size : sizes) {
-            g.setFont(Motion.safe(Theme.titleFont(Font.BOLD, size), said));
-            FontMetrics fm = g.getFontMetrics();
-            List<String> lines = wrap(said, fm, width);
-            int lineH = fm.getHeight();
-            if (lines.size() * lineH <= height - 24 || size == sizes[sizes.length - 1]) {
-                int maxLines = Math.max(1, (height - 24) / lineH);
-                List<String> show = wrap(visible, fm, width);
-                int y = top + (height - Math.min(lines.size(), maxLines) * lineH) / 2 + fm.getAscent();
-                g.setColor(Motion.INK);
-                for (int i = 0; i < show.size() && i < maxLines; i++) {
-                    String line = show.get(i);
-                    if (i == maxLines - 1 && show.size() > maxLines) line = Motion.fit(g, line + "…", width);
-                    g.drawString(line, x, y + i * lineH);
-                }
-                return;
-            }
-        }
+    /** 남은 발언 시간: 말풍선 옆 회중시계. 바늘 대신 금색 고리가 줄어들고, 5초 남으면 빨개진다. 설명이 오면 멈춘다. */
+    private static void pocketWatch(Graphics2D d, double cx, double cy, float used, boolean done, int seconds, float alpha) {
+        Graphics2D g = (Graphics2D) d.create();
+        g.setComposite(java.awt.AlphaComposite.SrcOver.derive(alpha));
+        double left = Math.max(0, 1 - used);
+        boolean hurry = !done && left * seconds <= 5;
+        double r = 56;
+        g.setColor(new Color(0x8A6A3A));
+        g.fill(new java.awt.geom.Ellipse2D.Double(cx - 10, cy - r - 22, 20, 16));   // 꼭지
+        g.setColor(new Color(0, 0, 0, 110));
+        g.fill(new java.awt.geom.Ellipse2D.Double(cx - r + 4, cy - r + 6, r * 2, r * 2));
+        g.setColor(new Color(0x8A6A3A));
+        g.fill(new java.awt.geom.Ellipse2D.Double(cx - r, cy - r, r * 2, r * 2));
+        g.setColor(StageArt.PAPER);
+        g.fill(new java.awt.geom.Ellipse2D.Double(cx - r + 8, cy - r + 8, r * 2 - 16, r * 2 - 16));
+        g.setStroke(new BasicStroke(7, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(hurry ? new Color(0xC8604F) : StageArt.GOLD);
+        double ar = r - 18;
+        g.draw(new java.awt.geom.Arc2D.Double(cx - ar, cy - ar, ar * 2, ar * 2, 90, 360 * left, java.awt.geom.Arc2D.OPEN));
+        String sec = String.valueOf((int) Math.ceil(left * seconds));
+        g.setFont(StageArt.font(30));
+        g.setColor(hurry ? StageArt.RED : StageArt.INK);
+        g.drawString(sec, (float) (cx - g.getFontMetrics().stringWidth(sec) / 2.0), (float) cy + 11);
+        g.dispose();
     }
 
     // 폭에 맞춰 줄 나누기 (한글은 띄어쓰기가 없어도 글자 단위로 자른다)

@@ -10,7 +10,7 @@ import javax.swing.border.EmptyBorder;
 
 import common.Protocol;
 
-public class SpeechPanel extends JPanel {
+public class SpeechPanel extends JPanel implements GamePanel.Compact {
 
     // 현재 발언자 표시
     private final JLabel speakerLabel =
@@ -31,22 +31,14 @@ public class SpeechPanel extends JPanel {
     // 서버 요청 연결
     private Consumer<String> onSpeak;
 
+    private JScrollPane scrollPane;
+    private final JLabel title = new JLabel("차례 발언", SwingConstants.CENTER);
+    private final JPanel inputPanel = new JPanel(new BorderLayout(14, 0));
+    private boolean compact = false;
+
     public SpeechPanel() {
 
         setOpaque(false);
-        setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
-        setBorder(Theme.padding(Theme.GAP));
-
-        // 상단 발언자 표시
-        JLabel title = new JLabel("차례 발언", SwingConstants.CENTER);
-        Theme.styleSection(title);
-        speakerLabel.setFont(Theme.BODY_FONT);
-        speakerLabel.setForeground(Theme.MUTED);
-        JPanel heading = new JPanel(new BorderLayout(0, 4));
-        heading.setOpaque(false);
-        heading.add(title, BorderLayout.NORTH);
-        heading.add(speakerLabel, BorderLayout.CENTER);
-        add(heading, BorderLayout.NORTH);
 
         // 중앙 발언 기록
         speechArea.setEditable(false);
@@ -54,21 +46,14 @@ public class SpeechPanel extends JPanel {
         speechArea.setForeground(PaperFormPanel.INK);
         speechArea.setBorder(new EmptyBorder(12, 14, 12, 14));
 
-        JScrollPane scrollPane =
+        scrollPane =
             new JScrollPane(speechArea);
 
         Theme.styleScroll(scrollPane);
         scrollPane.getViewport().setBackground(PaperFormPanel.PAPER);
-        add(scrollPane, BorderLayout.CENTER);
 
         // 하단 입력창
-        JPanel inputPanel = new JPanel(
-            new BorderLayout(8, 0)
-        );
-
         inputPanel.setOpaque(false);
-        Theme.styleInput(speechField);
-        Theme.styleButton(sendButton, Theme.ButtonType.PRIMARY);
         inputPanel.add(
             speechField, BorderLayout.CENTER
         );
@@ -77,7 +62,7 @@ public class SpeechPanel extends JPanel {
             sendButton, BorderLayout.EAST
         );
 
-        add(inputPanel, BorderLayout.SOUTH);
+        buildFull();
 
         // 발언 전송
         sendButton.addActionListener(e -> sendSpeech());
@@ -87,7 +72,52 @@ public class SpeechPanel extends JPanel {
 
         // 처음에는 입력 불가능
         setInputEnabled(false);
+    }
+    // 무대 아래 띠에서는 설명이 무대에 크게 나오니 기록 칸을 접고 종이 띠 모양(제목 + 입력 줄)으로 바꾼다
+    @Override public void setCompact(boolean on) {
+        if (compact == on) return;
+        compact = on;
+        if (on) {
+            StagePaper.sub(speakerLabel);
+            StagePaper.input(speechField);
+            StagePaper.button(sendButton);
+            StagePaper.layout(this, StagePaper.heading(title, speakerLabel), StagePaper.body(inputPanel));
+            colorSpeaker();
+        } else {
+            buildFull();
+        }
+        revalidate();
+        repaint();
     }
+
+    // 띠가 아닐 때(연출 없이 가운데를 쓸 때)의 원래 배치
+    private void buildFull() {
+        removeAll();
+        setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+        setBorder(Theme.padding(Theme.GAP));
+        Theme.styleSection(title);
+        title.setHorizontalAlignment(SwingConstants.CENTER);
+        speakerLabel.setFont(Theme.BODY_FONT);
+        speakerLabel.setForeground(Theme.MUTED);
+        speakerLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        Theme.styleInput(speechField);
+        Theme.styleButton(sendButton, Theme.ButtonType.PRIMARY);
+        JPanel heading = new JPanel(new BorderLayout(0, 4));
+        heading.setOpaque(false);
+        heading.add(title, BorderLayout.NORTH);
+        heading.add(speakerLabel, BorderLayout.CENTER);
+        add(heading, BorderLayout.NORTH);
+        add(scrollPane, BorderLayout.CENTER);
+        add(inputPanel, BorderLayout.SOUTH);
+    }
+
+    // 종이 띠에서는 내 차례 안내만 황동색으로 눈에 띄게 한다
+    private void colorSpeaker() {
+        if (!compact) return;
+        if (myTurn && !submitted) StagePaper.accent(speakerLabel);
+        else StagePaper.sub(speakerLabel);
+    }
+
 
     // 서버 요청 기능 등록
     public void setSpeakAction(Consumer<String> action) {
@@ -121,6 +151,7 @@ public class SpeechPanel extends JPanel {
 
             setInputEnabled(false);
         }
+        colorSpeaker();
     }
 
     // /SPEECH|닉네임|내용 수신 시 사용

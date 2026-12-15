@@ -4,13 +4,16 @@ package client;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.util.function.Consumer;
 
 import javax.swing.*;
 
 import common.Protocol;
 
-public class RoundOutcomePanel extends JPanel {
+public class RoundOutcomePanel extends JPanel implements GamePanel.Compact {
 
     // 결과 화면 제목 및 안내
     private final JLabel titleLabel =
@@ -48,6 +51,10 @@ public class RoundOutcomePanel extends JPanel {
     private boolean noAccused = false;
     private boolean noVotes = false;
 
+    private JPanel record;
+    private JPanel heading;
+    private boolean compact = false;
+
     public RoundOutcomePanel() {
 
         setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
@@ -57,7 +64,7 @@ public class RoundOutcomePanel extends JPanel {
         statusLabel.setFont(Theme.BUTTON_FONT);
         statusLabel.setForeground(Theme.PRIMARY);
 
-        JPanel heading =
+        heading =
             new JPanel(new BorderLayout(0, 10));
 
         Theme.styleSurface(heading);
@@ -68,7 +75,7 @@ public class RoundOutcomePanel extends JPanel {
         add(heading, BorderLayout.NORTH);
 
         // 결과 표시 영역
-        JPanel record = new JPanel(new BorderLayout(0, Theme.GAP));
+        record = new JPanel(new BorderLayout(0, Theme.GAP));
         buildSection(record, detailTitle, detailArea);
         record.setBackground(PaperFormPanel.PAPER);
         detailTitle.setForeground(PaperFormPanel.INK_BRASS);
@@ -85,6 +92,7 @@ public class RoundOutcomePanel extends JPanel {
         Theme.styleButton(guessButton, Theme.ButtonType.PRIMARY);
         guessField.getAccessibleContext().setAccessibleName("라이어 정답");
         guessPanel.setOpaque(false);
+        ((BorderLayout) guessPanel.getLayout()).setHgap(14);
         guessPanel.add(guessField, BorderLayout.CENTER);
         guessPanel.add(guessButton, BorderLayout.EAST);
 
@@ -113,6 +121,66 @@ public class RoundOutcomePanel extends JPanel {
     }
 
     // 서버에 정답을 전송할 동작 연결
+    // 무대 아래 띠에서는 결과 글은 무대가 보여 주니 안내와 정답 입력만 남긴다
+    @Override public void setCompact(boolean on) {
+        if (compact == on) return;
+        compact = on;
+        removeAll();
+        if (on) {
+            scoresPanel.setVisible(false);
+            setOpaque(false);
+            StagePaper.accent(statusLabel);
+            StagePaper.input(guessField);
+            StagePaper.button(guessButton);
+            StagePaper.layout(this, StagePaper.heading(titleLabel, statusLabel), StagePaper.body(guessArea()));
+        } else {
+            setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+            Theme.stylePanel(this);
+            setBorder(Theme.padding(Theme.GAP));
+            Theme.styleTitle(titleLabel);
+            titleLabel.setHorizontalAlignment(SwingConstants.CENTER);
+            statusLabel.setFont(Theme.BUTTON_FONT);
+            statusLabel.setForeground(Theme.PRIMARY);
+            statusLabel.setHorizontalAlignment(SwingConstants.CENTER);
+            Theme.styleInput(guessField);
+            Theme.styleButton(guessButton, Theme.ButtonType.PRIMARY);
+            heading.removeAll();
+            heading.add(titleLabel, BorderLayout.NORTH);
+            heading.add(statusLabel, BorderLayout.SOUTH);
+            add(heading, BorderLayout.NORTH);
+            add(record, BorderLayout.CENTER);
+            add(scoresPanel, BorderLayout.EAST);
+            add(guessPanel, BorderLayout.SOUTH);
+        }
+        revalidate();
+        repaint();
+    }
+
+    /*
+     * 띠 오른쪽 칸. 라이어가 아니면 입력 줄이 없어 칸이 비어 보여서,
+     * 답이 적힐 빈칸을 흐리게 그려 "라이어가 여기 답을 적는 중"이라는 느낌을 준다.
+     */
+    private JPanel guessArea() {
+        JPanel area = new JPanel(new BorderLayout()) {
+            @Override protected void paintComponent(Graphics g0) {
+                if (guessPanel.isVisible()) return;
+                Graphics2D g = PaperDesk.smooth(g0);
+                int y = getHeight() / 2 + 8;
+                g.setFont(Theme.font(Font.BOLD, 14));
+                g.setColor(PaperDesk.INK_SUB);
+                g.drawString("라이어의 답", 4, y);
+                g.setColor(PaperDesk.LINE);
+                g.setStroke(PaperDesk.dashed());
+                g.drawLine(100, y + 4, getWidth() - 4, y + 4);
+                g.dispose();
+            }
+        };
+        area.setOpaque(false);
+        area.setPreferredSize(new Dimension(0, 44));
+        area.add(guessPanel, BorderLayout.CENTER);
+        return area;
+    }
+
     public void setGuessAction(Consumer<String> action) {
 
         onGuess = action;
@@ -421,7 +489,7 @@ public class RoundOutcomePanel extends JPanel {
         // 점수는 서버에서 계산한 값을 그대로 표시
         scoresArea.setText(formatCounts(scoreChanges));
         scoresArea.setCaretPosition(0);
-        scoresPanel.setVisible(true);
+        scoresPanel.setVisible(!compact);
 
         detailArea.setText(result.toString());
         detailArea.setCaretPosition(0);

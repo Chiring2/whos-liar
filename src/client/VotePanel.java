@@ -1,7 +1,12 @@
 
 package client;
 
+import java.awt.AlphaComposite;
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Composite;
+import java.awt.FontMetrics;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -11,6 +16,7 @@ import java.awt.RenderingHints;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,9 +25,10 @@ import java.util.function.Consumer;
 
 import javax.swing.*;
 
+import client.anim.CharacterArt;
 import common.Protocol;
 
-public class VotePanel extends JPanel {
+public class VotePanel extends JPanel implements GamePanel.Compact {
 
     // 투표 안내 및 현황
     private final JLabel statusLabel =
@@ -48,8 +55,12 @@ public class VotePanel extends JPanel {
 
     private boolean voting = false;
     private boolean revote = false;
+    private boolean compact = false;
+    private JPanel topPanel;
+    private JScrollPane candidatesScroll;
 
     private String selectedCandidate = "";
+    private final List<String> pickable = new ArrayList<>();
 
     private int completedVotes = 0;
     private int totalVoters = 0;
@@ -68,7 +79,7 @@ public class VotePanel extends JPanel {
         selectionLabel.setFont(Theme.BODY_FONT);
         selectionLabel.setForeground(Theme.PRIMARY);
 
-        JPanel topPanel = new JPanel();
+        topPanel = new JPanel();
         topPanel.setOpaque(false);
 
         topPanel.setLayout(
@@ -96,7 +107,7 @@ public class VotePanel extends JPanel {
         add(topPanel, BorderLayout.NORTH);
 
         // 중앙 투표 후보 영역
-        JScrollPane candidatesScroll =
+        candidatesScroll =
             new JScrollPane(candidatesPanel);
 
         Theme.stylePanel(candidatesPanel);
@@ -187,6 +198,8 @@ public class VotePanel extends JPanel {
             );
 
         candidates.remove(myNickname);
+        pickable.clear();
+        pickable.addAll(candidates);
 
         // 두 열로 배치하고 홀수이면 마지막 버튼을 중앙 배치
         for (int i = 0; i < candidates.size(); i++) {
@@ -194,24 +207,11 @@ public class VotePanel extends JPanel {
             final String candidate =
                 candidates.get(i);
 
-            JButton button = new SuspectCard(candidate, i + 1);
+            SuspectCard button = new SuspectCard(candidate, i + 1);
+            button.setCompact(compact, 96);
             button.setEnabled(voting);
 
-            button.addActionListener(e -> {
-
-                if (!voting || onVote == null) {
-                    return;
-                }
-
-                selectedCandidate = candidate;
-                for (Component item : candidatesPanel.getComponents()) {
-                    if (item instanceof SuspectCard card) card.setSelected(card == button);
-                }
-
-                updateVoteInfo();
-
-                onVote.accept(candidate);
-            });
+            button.addActionListener(e -> pick(candidate));
 
             GridBagConstraints position =
                 new GridBagConstraints();
@@ -252,6 +252,8 @@ public class VotePanel extends JPanel {
             );
         }
 
+        layoutCards();
+
         // 제한 시간 종료 시 투표 비활성화
         if (voting) {
 
@@ -272,23 +274,103 @@ public class VotePanel extends JPanel {
         repaint();
     }
 
+    // 무대 아래 종이 띠에서는 안내를 왼쪽 제목 칸에, 후보는 사진 카드 한 줄로 놓는다 (득표수는 무대가 보여 준다, 12/16 시안 B)
+    @Override public void setCompact(boolean on) {
+        if (compact == on) return;
+        compact = on;
+        removeAll();
+        if (on) {
+            resultsScroll.setVisible(false);
+            setOpaque(false);
+            candidatesPanel.setOpaque(false);
+            candidatesScroll.setOpaque(false);
+            candidatesScroll.getViewport().setOpaque(false);
+            StagePaper.sub(voteInfoLabel);
+            StagePaper.accent(selectionLabel);
+            StagePaper.layout(this, StagePaper.heading(statusLabel, voteInfoLabel, selectionLabel),
+                StagePaper.body(candidatesScroll));
+        } else {
+            setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+            setBorder(Theme.padding(Theme.GAP));
+            Theme.stylePanel(this);
+            Theme.stylePanel(candidatesPanel);
+            candidatesScroll.setOpaque(true);
+            candidatesScroll.getViewport().setOpaque(true);
+            Theme.styleTitle(statusLabel);
+            voteInfoLabel.setFont(Theme.BODY_FONT);
+            voteInfoLabel.setForeground(Theme.TEXT);
+            selectionLabel.setFont(Theme.BODY_FONT);
+            selectionLabel.setForeground(Theme.PRIMARY);
+            for (JLabel label : new JLabel[] { statusLabel, voteInfoLabel, selectionLabel }) {
+                label.setHorizontalAlignment(SwingConstants.CENTER);
+                label.setAlignmentX(Component.CENTER_ALIGNMENT);
+            }
+            topPanel.removeAll();
+            topPanel.add(statusLabel);
+            topPanel.add(Box.createVerticalStrut(10));
+            topPanel.add(voteInfoLabel);
+            topPanel.add(Box.createVerticalStrut(6));
+            topPanel.add(selectionLabel);
+            add(topPanel, BorderLayout.NORTH);
+            add(candidatesScroll, BorderLayout.CENTER);
+            add(resultsScroll, BorderLayout.SOUTH);
+        }
+        layoutCards();
+        revalidate();
+        repaint();
+    }
+
+    // 띠에서는 모두 한 줄. 사람이 많으면 카드를 조금 줄여 가로 스크롤이 안 생기게 한다
+    private void layoutCards() {
+        GridBagLayout layout = (GridBagLayout) candidatesPanel.getLayout();
+        Component[] cards = candidatesPanel.getComponents();
+        int columns = compact ? Math.max(1, cards.length) : 2;
+        int photoWidth = cards.length <= 5 ? 96 : cards.length == 6 ? 84 : 74;
+        for (int i = 0; i < cards.length; i++) {
+            if (!(cards[i] instanceof SuspectCard card)) continue;
+            card.setCompact(compact, photoWidth);
+            GridBagConstraints position = layout.getConstraints(card);
+            position.gridx = i % Math.max(1, columns);
+            position.gridy = i / Math.max(1, columns);
+            position.gridwidth = !compact && i == cards.length - 1 && cards.length % 2 == 1 ? 2 : 1;
+            if (position.gridwidth == 2) position.gridx = 0;
+            position.insets = compact ? new Insets(2, 6, 2, 6) : new Insets(6, 6, 6, 6);
+            layout.setConstraints(card, position);
+        }
+    }
+
     // 후보 카드의 번호와 내 지목 도장
     private static final class SuspectCard extends PaperCard {
         private final String fileNumber;
+        private final String name;
+        private final double tilt;
+        private boolean compact;
 
         SuspectCard(String candidate, int number) {
             super(candidate);
+            name = candidate;
+            tilt = number % 2 == 0 ? 1.5 : -1.5;
             putClientProperty("html.disable", true);
             fileNumber = String.format("용의자  %02d", number);
 
-            setPreferredSize(new Dimension(232, 90));
             setHorizontalAlignment(SwingConstants.LEFT);
-            setFont(Theme.font(Font.BOLD, 18));
-            setBorder(BorderFactory.createEmptyBorder(25, 16, 8, 62));
             setToolTipText(candidate);
+            setCompact(false, 0);
+        }
+
+        void setCompact(boolean on, int width) {
+            compact = on;
+            setPreferredSize(on ? new Dimension(width, width + 26) : new Dimension(232, 90));
+            setFont(Theme.font(Font.BOLD, on ? 15 : 18));
+            setBorder(on ? BorderFactory.createEmptyBorder(4, 12, 4, 50)
+                         : BorderFactory.createEmptyBorder(25, 16, 8, 62));
         }
 
         @Override protected void paintComponent(Graphics graphics) {
+            if (compact) {
+                paintTag(graphics);
+                return;
+            }
             super.paintComponent(graphics);
             Graphics2D g = (Graphics2D) graphics.create();
             try {
@@ -310,6 +392,53 @@ public class VotePanel extends JPanel {
             } finally {
                 g.dispose();
             }
+        }
+
+        /*
+         * 종이 띠의 사진 카드: 테이블 캐릭터와 같은 증명사진 + 이름, 고르면 빨간 펜 동그라미.
+         * 카드를 번갈아 살짝 기울여 책상에 늘어놓은 사진처럼 보이게 했다.
+         */
+        private void paintTag(Graphics graphics) {
+            Graphics2D g = PaperDesk.smooth(graphics);
+            int w = getWidth(), h = getHeight();
+            boolean live = isEnabled();
+            int cw = w - 8, ch = h - 8, x = 4, y = 4;
+            g.rotate(Math.toRadians(tilt), w / 2.0, h / 2.0);
+            g.setColor(new Color(0, 0, 0, 45));
+            g.fillRect(x + 2, y + 3, cw, ch);
+            g.setColor(new Color(0xF6EFE0));
+            g.fillRect(x, y, cw, ch);
+            boolean hot = live && (getModel().isRollover() || hasFocus()) && !isSelected();
+            g.setColor(hot ? PaperDesk.INK_BRASS : PaperDesk.PAPER_EDGE);
+            g.setStroke(new BasicStroke(hot ? 2f : 1f));
+            g.drawRect(x, y, cw, ch);
+
+            int photo = cw - 12;
+            Composite keep = g.getComposite();
+            if (!live && !isSelected()) g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, .55f));
+            CharacterArt.paintPhoto(g, CharacterArt.numberOf(name), CharacterArt.Face.NORMAL, x + 6, y + 6, photo);
+            g.setFont(Theme.font(Font.BOLD, cw < 80 ? 12 : 13));
+            g.setColor(PaperDesk.INK);
+            FontMetrics fm = g.getFontMetrics();
+            String label = name;
+            while (label.length() > 1 && fm.stringWidth(label + "…") > cw - 6) label = label.substring(0, label.length() - 1);
+            if (!label.equals(name)) label += "…";
+            g.drawString(label, x + (cw - fm.stringWidth(label)) / 2f, y + ch - 6);
+            g.setComposite(keep);
+
+            if (isSelected()) {   // 펜으로 두른 듯 조금 일그러진 빨간 동그라미
+                Path2D ring = new Path2D.Double();
+                double cx = w / 2.0, cy = h / 2.0, rx = cw / 2.0 + 1, ry = ch / 2.0 + 1;
+                for (int i = 0; i <= 390; i += 10) {
+                    double a = Math.toRadians(i - 100), wobble = 1 - .05 + .05 * Math.sin(i / 35.0);
+                    double px = cx + rx * wobble * Math.cos(a), py = cy + ry * wobble * Math.sin(a);
+                    if (i == 0) ring.moveTo(px, py); else ring.lineTo(px, py);
+                }
+                g.setColor(new Color(0x9E3B2E));
+                g.setStroke(new BasicStroke(3.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(ring);
+            }
+            g.dispose();
         }
     }
 
@@ -389,6 +518,19 @@ public class VotePanel extends JPanel {
                 + " (변경 가능)"
             );
         }
+    }
+
+    // 후보 카드를 눌렀을 때
+    private void pick(String candidate) {
+        if (!voting || onVote == null || !pickable.contains(candidate)) {
+            return;
+        }
+        selectedCandidate = candidate;
+        for (Component item : candidatesPanel.getComponents()) {
+            if (item instanceof SuspectCard card) card.setSelected(candidate.equals(card.name));
+        }
+        updateVoteInfo();
+        onVote.accept(candidate);
     }
 
     // 현재 재투표 단계인지 확인
@@ -516,7 +658,7 @@ public class VotePanel extends JPanel {
         );
 
         resultsArea.setCaretPosition(0);
-        resultsScroll.setVisible(true);
+        resultsScroll.setVisible(!compact);
 
         revalidate();
         repaint();
@@ -567,8 +709,8 @@ public class VotePanel extends JPanel {
 
         statusLabel.setText(
             revote
-                ? "재투표 시간이 종료되었습니다."
-                : "투표 시간이 종료되었습니다."
+                ? "재투표 마감"
+                : "투표 마감"
         );
 
         selectionLabel.setText(
@@ -585,6 +727,7 @@ public class VotePanel extends JPanel {
 
         revote = false;
         selectedCandidate = "";
+        pickable.clear();
 
         completedVotes = 0;
         totalVoters = 0;

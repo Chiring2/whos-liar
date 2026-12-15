@@ -249,6 +249,11 @@ public class CardSelectionPanel extends JPanel {
         }
     }
 
+    // 무대(CardScene)에서 카드를 눌렀을 때도 같은 확인을 거쳐 보낸다
+    public void pick(int number) {
+        selectCard(number);
+    }
+
     // 카드 선택
     private void selectCard(int number) {
 

@@ -21,6 +21,17 @@ public final class Animator extends JPanel {
         setBackground(Theme.NAVY);
         setPreferredSize(new Dimension(1, 208));
         setVisible(false);
+        java.awt.event.MouseAdapter mouse = new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (scene != null) scene.click(e.getX(), e.getY(), getWidth(), getHeight());
+            }
+            @Override public void mouseMoved(java.awt.event.MouseEvent e) {
+                boolean hand = scene != null && scene.clickable(e.getX(), e.getY(), getWidth(), getHeight());
+                setCursor(Cursor.getPredefinedCursor(hand ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+            }
+        };
+        addMouseListener(mouse);
+        addMouseMotionListener(mouse);
     }
 
     public Scene currentScene() { return scene; }

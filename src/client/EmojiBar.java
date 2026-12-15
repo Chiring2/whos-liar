@@ -41,6 +41,8 @@ public class EmojiBar extends JPanel {
     private final Consumer<String> onSend;
 
     private boolean active = false;
+    private boolean paper = false;
+    private final JLabel title = new JLabel("이모티콘");
 
     // Pretendard에는 이모지가 없어서 이모지 부분만 이 글꼴로 그린다 (윈도우 기본 이모지 글꼴)
     static final Font EMOJI_FONT =
@@ -133,7 +135,6 @@ public class EmojiBar extends JPanel {
             FlowLayout.LEFT, 6, 4
         ));
 
-        JLabel title = new JLabel("이모티콘");
         Theme.styleHint(title);
         add(title);
 
@@ -205,6 +206,23 @@ public class EmojiBar extends JPanel {
         refreshButtons();
     }
 
+    // 게임 화면 아래 종이 띠에 놓일 때는 잉크색 글자와 테두리 버튼으로 바꾼다 (12/16)
+    public void setPaper(boolean on) {
+        paper = on;
+        title.setForeground(on ? PaperDesk.INK_SUB : Theme.MUTED);
+        for (JButton button : buttons) {
+            if (on) {
+                StagePaper.chip(button);
+            } else {
+                Font keep = button.getFont();
+                Theme.styleButton(button, Theme.ButtonType.SECONDARY);
+                button.setFont(keep);
+            }
+        }
+        refreshButtons();
+        repaint();
+    }
+
     // 현재 채팅 가능 여부 변경
     public void setActive(boolean active) {
 
@@ -227,9 +245,11 @@ public class EmojiBar extends JPanel {
             button.setEnabled(enabled);
         }
 
-        cooldownLabel.setForeground(
-            active && remaining > 0 ? Theme.PRIMARY : Theme.MUTED
-        );
+        if (paper) {
+            cooldownLabel.setForeground(active && remaining > 0 ? PaperDesk.INK_BRASS : PaperDesk.INK_SUB);
+        } else {
+            cooldownLabel.setForeground(active && remaining > 0 ? Theme.PRIMARY : Theme.MUTED);
+        }
 
         if (!active) {
 
