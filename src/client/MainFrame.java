@@ -118,6 +118,12 @@ public class MainFrame extends JFrame {
             this::leaveRoom,
             this::startGame
         );
+
+        // (6주차, 현규) 대기실 AI 봇 추가·빼기
+        waitingRoomPanel.setBotActions(
+            () -> sendRoomCommand(Protocol.BOT_ADD),
+            name -> sendRoomCommand(Protocol.make(Protocol.BOT_REMOVE, name))
+        );
  
         speechPanel.setSpeakAction(this::sendSpeech);
  
@@ -876,7 +882,7 @@ public class MainFrame extends JFrame {
                         speechStageShown = true;
                     }
  
-                    gamePanel.playScene(new SpeakerCloseupScene(speaker, seconds));
+                    gamePanel.playScene(new SpeakerCloseupScene(speaker, seconds, currentPlayers));   // [현규 6주차] 참가자 목록으로 자유 채팅과 같은 캐릭터
                     speechPanel.setTurn(
                         speaker,
                         currentNickname

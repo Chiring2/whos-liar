@@ -48,6 +48,12 @@ public class Protocol {
     public static final String ROOM_LEFT = "/ROOM_LEFT";           // S→C  /ROOM_LEFT
     public static final String BACK_TO_ROOM = "/BACK_TO_ROOM";   // C→S  최종 순위 확인 후 대기실 복귀 (서버: ClientHandler.handleBackToRoom → Room.backToRoom)
     public static final String CHAT = "/CHAT";                     // C→S  /CHAT|내용,  S→방  /CHAT|닉네임|내용
+
+    // ===== AI 봇 (6주차, 현규 몸 · 예린 두뇌) =====
+    public static final String BOT_ADD = "/BOT_ADD";               // C→S  /BOT_ADD                (방장만, 대기실에서, 빈 자리가 있을 때)
+    public static final String BOT_REMOVE = "/BOT_REMOVE";         // C→S  /BOT_REMOVE|봇닉네임     (방장만, 대기실에서)
+    public static final String BOT_LOGIN = "/BOT_LOGIN";           // 봇→S /BOT_LOGIN|봇닉네임|토큰|방번호 (서버가 띄운 봇만 씀. 토큰은 서버가 켜질 때 만든 비밀 값)
+    public static final String BOT_PREFIX = "봇탐정";               // 봇 닉네임 앞부분 (봇탐정1, 봇탐정2, ...). 사람은 이 이름으로 가입·변경할 수 없다
     public static final String SYSTEM = "/SYSTEM";                 // S→방  /SYSTEM|내용
     public static final String GAME_START = "/GAME_START";         // C→S  /GAME_START (방장, 3명 이상, WAIT)
 

@@ -210,6 +210,10 @@ public class AccountManager {
         if (nick.equals(Protocol.NONE)) {
             return ERR_NICK_RESERVED;
         }
+        // 봇 이름(봇탐정1, 봇탐정2, ...)과 헷갈리지 않게 사람은 이 이름으로 시작할 수 없다 (6주차, 현규)
+        if (nick.startsWith(Protocol.BOT_PREFIX)) {
+            return ERR_NICK_RESERVED;
+        }
         return null;
     }
 

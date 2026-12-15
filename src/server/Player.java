@@ -26,6 +26,11 @@ public class Player {
         return handler.getNickname();
     }
 
+    // 서버가 띄운 AI 봇이면 true (6주차). 봇은 방장이 될 수 없고, 사람이 다 나가면 같이 정리된다
+    public boolean isBot() {
+        return handler != null && handler.isBot();   // 테스트처럼 접속 없이 만든 Player는 사람으로 본다
+    }
+
     public void send(String msg) {
         handler.send(msg);
     }

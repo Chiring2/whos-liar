@@ -18,7 +18,10 @@ import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.geom.Ellipse2D;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -103,6 +106,11 @@ public class WaitingRoomPanel extends JPanel {
     private Consumer<String> onChat;
     private Runnable onLeave;
     private Runnable onStart;
+
+    // AI 봇 (6주차, 현규): 방장 화면에서 첫 빈 자리 "봇 추가", 봇 사진 구석 X로 빼기
+    private Runnable onBotAdd;
+    private Consumer<String> onBotRemove;
+    private long lastBotClick = 0;
 
     // 독립 실행용 생성자
     public WaitingRoomPanel() {
@@ -363,6 +371,38 @@ public class WaitingRoomPanel extends JPanel {
         );
     }
 
+    // (6주차) 봇 추가·빼기 동작 연결. MainFrame이 /BOT_ADD, /BOT_REMOVE|이름 을 보낸다
+    public void setBotActions(Runnable addAction, Consumer<String> removeAction) {
+
+        onBotAdd = addAction;
+        onBotRemove = removeAction;
+    }
+
+    // 봇인지: 사람은 봇탐정으로 시작하는 닉네임을 쓸 수 없어서 이름으로 알 수 있다
+    static boolean isBotName(String name) {
+
+        return name != null && name.startsWith(Protocol.BOT_PREFIX);
+    }
+
+    // 방장이 지금 봇을 넣거나 뺄 수 있는지 (게임 시작 카운트다운 중에는 막는다)
+    private boolean canEditBots() {
+
+        return isHost && !countdownLocked && !currentRoomId.isEmpty();
+    }
+
+    // 버튼을 빠르게 여러 번 눌러 같은 요청이 겹치지 않게 (0.3초)
+    private boolean clickAllowed() {
+
+        long now = System.currentTimeMillis();
+
+        if (now - lastBotClick < 300) {
+            return false;
+        }
+
+        lastBotClick = now;
+        return true;
+    }
+
     // 현재 방 번호 저장
     public void setRoomId(String roomId) {
 
@@ -559,6 +599,7 @@ public class WaitingRoomPanel extends JPanel {
     public void setHost(boolean host) {
 
         isHost = host;
+        seats.repaint();   // 방장이 되면 "봇 추가"·X가 보이게 (6주차)
         updateStartButton();
     }
 
@@ -568,6 +609,8 @@ public class WaitingRoomPanel extends JPanel {
         startButton.setEnabled(
             isHost && !countdownLocked
         );
+
+        seats.repaint();   // 카운트다운 중에는 봇 추가·X를 숨긴다 (6주차)
 
         updateHint();
     }
@@ -708,9 +751,55 @@ public class WaitingRoomPanel extends JPanel {
 
         private static final int PHOTO_MAX = 140;
 
+        // 그릴 때 정해지는 누를 수 있는 곳 (봇 추가 칸, 봇 X 버튼)
+        private Rectangle addArea;
+        private final Map<Rectangle, String> removeAreas = new HashMap<>();
+
         SeatsPanel() {
             setOpaque(false);
             setPreferredSize(new Dimension(0, 236));
+
+            MouseAdapter mouse = new MouseAdapter() {
+
+                @Override
+                public void mouseMoved(MouseEvent e) {
+                    boolean hot = target(e) != null;
+                    setCursor(hot ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
+                    setToolTipText(hot ? (target(e).isEmpty() ? "AI 봇을 한 명 넣어요" : target(e) + " 빼기") : null);
+                }
+
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    String t = target(e);
+                    if (t == null || !canEditBots() || !clickAllowed()) {
+                        return;
+                    }
+                    if (t.isEmpty()) {
+                        if (onBotAdd != null) onBotAdd.run();
+                    } else if (onBotRemove != null) {
+                        onBotRemove.accept(t);
+                    }
+                }
+            };
+
+            addMouseListener(mouse);
+            addMouseMotionListener(mouse);
+        }
+
+        // 누른 곳: "" = 봇 추가, 봇 이름 = 그 봇 빼기, null = 아무것도 아님
+        private String target(MouseEvent e) {
+            if (!canEditBots()) {
+                return null;
+            }
+            for (Map.Entry<Rectangle, String> x : removeAreas.entrySet()) {
+                if (x.getKey().contains(e.getPoint())) {
+                    return x.getValue();
+                }
+            }
+            if (addArea != null && addArea.contains(e.getPoint())) {
+                return "";
+            }
+            return null;
         }
 
         @Override
@@ -721,6 +810,10 @@ public class WaitingRoomPanel extends JPanel {
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+            addArea = null;
+            removeAreas.clear();
+            boolean editable = canEditBots();
 
             int slots = Math.max(maxPlayers, Math.max(players.size(), 3));
             int slotWidth = getWidth() / slots;
@@ -760,11 +853,26 @@ public class WaitingRoomPanel extends JPanel {
                     g.setColor(Theme.TEXT);
                     drawCentered(g, name, cx, boxY + box + 26);
 
-                    // 방장 / 나 / 참가자
+                    // 봇이면 방장 화면에서 사진 오른쪽 위에 빼기(X) 버튼 (6주차)
+                    boolean bot = isBotName(name);
+                    if (bot && editable) {
+                        int d = 26;
+                        int xx = boxX + box - d / 2 - 2, yy = boxY - d / 2 + 2;
+                        g.setColor(new Color(0x9E3B2E));
+                        g.fill(new Ellipse2D.Float(xx, yy, d, d));
+                        g.setColor(PaperFormPanel.PAPER);
+                        g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                        g.drawLine(xx + 8, yy + 8, xx + d - 8, yy + d - 8);
+                        g.drawLine(xx + d - 8, yy + 8, xx + 8, yy + d - 8);
+                        removeAreas.put(new Rectangle(xx - 4, yy - 4, d + 8, d + 8), name);
+                    }
+
+                    // 방장 / 나 / AI / 참가자
                     int tagY = boxY + box + 36;
                     List<String> tags = new ArrayList<>();
                     if (host) tags.add("방장");
                     if (me) tags.add("나");
+                    if (bot) tags.add("AI");
 
                     if (tags.isEmpty()) {
                         g.setFont(Theme.font(Font.PLAIN, 12));
@@ -781,8 +889,23 @@ public class WaitingRoomPanel extends JPanel {
                         BasicStroke.JOIN_MITER, 10, new float[] {6, 5}, 0));
                     g.drawRect(boxX, boxY, box, box);
 
-                    g.setFont(Theme.font(Font.PLAIN, 13));
-                    drawCentered(g, "빈 자리", cx, boxY + box / 2 + 5);
+                    // 방장 화면이면 첫 빈 자리가 "봇 추가" 버튼이 된다 (6주차)
+                    if (editable && addArea == null) {
+                        addArea = new Rectangle(boxX, boxY, box, box);
+                        g.setColor(new Color(201, 164, 92, 40));
+                        g.fillRect(boxX, boxY, box, box);
+                        g.setColor(Theme.PRIMARY);
+                        g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT,
+                            BasicStroke.JOIN_MITER, 10, new float[] {6, 5}, 0));
+                        g.drawRect(boxX, boxY, box, box);
+                        g.setFont(Theme.titleFont(Font.BOLD, 30));
+                        drawCentered(g, "+", cx, boxY + box / 2 - 2);
+                        g.setFont(Theme.font(Font.BOLD, 13));
+                        drawCentered(g, "AI 봇 추가", cx, boxY + box / 2 + 22);
+                    } else {
+                        g.setFont(Theme.font(Font.PLAIN, 13));
+                        drawCentered(g, "빈 자리", cx, boxY + box / 2 + 5);
+                    }
                 }
             }
 
@@ -810,6 +933,10 @@ public class WaitingRoomPanel extends JPanel {
                     g.setColor(Theme.PRIMARY);
                     g.fillRoundRect(x, y, w, h, h, h);
                     g.setColor(Theme.BACKGROUND);
+                } else if ("AI".equals(t)) {
+                    g.setColor(Theme.INFO);
+                    g.fillRoundRect(x, y, w, h, h, h);
+                    g.setColor(Color.WHITE);
                 } else {
                     g.setColor(Theme.PRIMARY);
                     g.setStroke(new BasicStroke(1.2f));

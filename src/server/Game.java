@@ -46,6 +46,12 @@ public class Game implements Runnable {
     // 실제 시간(자유 채팅 30초 등)으로는 테스트 한 번에 10분 넘게 걸리기 때문. 서버를 그냥 켜면 꺼져 있다
     public static final int TEST_SECONDS = 5;       // 테스트 모드의 카드·발언·자유 채팅·투표·정답 시간
     public static final int TEST_SHOW_SECONDS = 3;  // 테스트 모드의 정체 공개·결과 시간
+
+    // 화면 연출을 볼 시간 (6주차 애니메이션, 현규). 연출 도중 다음 단계가 넘어오지 않게 서버가 기다린다
+    public static final int ROUND_INTRO_MILLIS = 2000;   // "ROUND 1" 제목·점수판 → 카드 선택
+    public static final int ROLE_REVEAL_MILLIS = 2000;   // 마지막 사람이 역할 카드를 본 뒤 → 첫 차례
+    public static final int SPEECH_SHOW_MILLIS = 2000;   // 설명을 큰 글씨로 보여 준 뒤 → 다음 차례 (시간 초과면 바로)
+    public static final int TEST_SHOW_MILLIS = 300;      // 테스트 모드에서는 짧게
     private static volatile boolean testMode = false;
 
     public static void setTestMode(boolean on) {
@@ -66,6 +72,7 @@ public class Game implements Runnable {
 
     // 이 게임의 단계별 시간. 게임을 시작할 때 정해서 끝날 때까지 바뀌지 않는다
     private final int cardSeconds, turnSeconds, freeChatSeconds, voteSeconds, guessSeconds, revealSeconds, resultSeconds;
+    private final int roundIntroMillis, roleRevealMillis, speechShowMillis;
 
     // ----- 게임 전체 -----
     private final List<Player> players;                       // 참가자 (입장 순서). 나간 사람은 빠진다
@@ -108,6 +115,9 @@ public class Game implements Runnable {
         this.guessSeconds = testMode ? TEST_SECONDS : GUESS_SECONDS;
         this.revealSeconds = testMode ? TEST_SHOW_SECONDS : REVEAL_SECONDS;
         this.resultSeconds = testMode ? TEST_SHOW_SECONDS : RESULT_SECONDS;
+        this.roundIntroMillis = testMode ? TEST_SHOW_MILLIS : ROUND_INTRO_MILLIS;
+        this.roleRevealMillis = testMode ? TEST_SHOW_MILLIS : ROLE_REVEAL_MILLIS;
+        this.speechShowMillis = testMode ? TEST_SHOW_MILLIS : SPEECH_SHOW_MILLIS;
         for (Player p : this.players) {
             scores.put(p, 0);
         }
@@ -200,6 +210,11 @@ public class Game implements Runnable {
             }
             room.broadcast(Protocol.make(Protocol.ROUND, String.valueOf(round), String.valueOf(totalRounds), scoreString(false)));
         }
+        // 라운드 시작 연출("ROUND 1" + 점수판)을 볼 시간 (6주차)
+        waitMillis(() -> false, roundIntroMillis);
+        if (isEnded()) {
+            return;
+        }
 
         // ----- 2. 카드 선택 (카드 수 = 이때의 인원. 도중에 누가 나가도 카드 번호는 그대로) -----
         synchronized (this) {
@@ -227,6 +242,11 @@ public class Game implements Runnable {
         if (checkLiarLeft()) {
             return;
         }
+        // 마지막으로 카드를 고른 사람도 역할 공개 연출을 볼 수 있게 잠깐 기다린다 (6주차)
+        waitMillis(() -> false, roleRevealMillis);
+        if (isEnded() || checkLiarLeft()) {
+            return;
+        }
 
         // ----- 3. 차례대로 발언 (카드 번호 순서) -----
         for (Player speaker : speakingOrder()) {
@@ -243,11 +263,20 @@ public class Game implements Runnable {
             if (isEnded() || checkLiarLeft()) {
                 return;
             }
+            boolean said;
             synchronized (this) {
+                said = spoken;
                 if (!spoken && players.contains(speaker)) {
                     room.broadcast(Protocol.make(Protocol.SPEECH, speaker.getNickname(), "시간 초과"));
                 }
                 turnPlayer = null;
+            }
+            // 설명을 했으면 모두가 큰 글씨로 읽을 시간을 준 뒤 다음 차례. 시간 초과면 보여 줄 말이 없으니 바로 (6주차)
+            if (said) {
+                waitMillis(() -> false, speechShowMillis);
+                if (isEnded() || checkLiarLeft()) {
+                    return;
+                }
             }
         }
 
@@ -644,7 +673,12 @@ public class Game implements Runnable {
 
     // done이 참이 되거나, 시간이 다 되거나, 게임이 끝나거나, 라이어가 나갈 때까지 기다린다
     private synchronized void waitUntil(BooleanSupplier done, int seconds) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + seconds * 1000L;
+        waitMillis(done, seconds * 1000L);
+    }
+
+    // waitUntil의 밀리초 버전 (연출 대기처럼 1초보다 짧거나 초 단위가 아닌 대기용, 6주차)
+    private synchronized void waitMillis(BooleanSupplier done, long millis) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + millis;
         while (!ended && !liarLeft && !done.getAsBoolean()) {
             long left = deadline - System.currentTimeMillis();
             if (left <= 0) {
