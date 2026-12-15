@@ -32,6 +32,9 @@ public class ClientHandler implements Runnable {
 
     private volatile boolean closed = false; // disconnect()가 두 번 실행되지 않게 (서버 종료 시 다른 스레드가 바꿈)
 
+    // 서버가 띄운 AI 봇의 접속이면 true (6주차). /BOT_LOGIN에 성공했을 때만 켜진다
+    private volatile boolean bot = false;
+
     public ClientHandler(Socket socket, Server server, int no) {
         this.socket = socket;
         this.server = server;
@@ -108,9 +111,16 @@ public class ClientHandler implements Runnable {
     private void handle(String line) {
         String cmd = Protocol.command(line);
 
-        // 로그인 전에는 /LOGIN, /REGISTER 외의 명령을 처리하지 않기
-        if (nickname == null && !cmd.equals(Protocol.LOGIN) && !cmd.equals(Protocol.REGISTER)) {
+        // 로그인 전에는 /LOGIN, /REGISTER (그리고 서버가 띄운 봇의 /BOT_LOGIN) 외의 명령을 처리하지 않기
+        if (nickname == null && !cmd.equals(Protocol.LOGIN) && !cmd.equals(Protocol.REGISTER)
+                && !cmd.equals(Protocol.BOT_LOGIN)) {
             sendError("로그인이 필요합니다");
+            return;
+        }
+
+        // 봇은 게임에 필요한 명령만 쓸 수 있다 (방 만들기, 마이페이지, 봇 추가 같은 건 사람만) (6주차)
+        if (bot && !isBotCommand(cmd)) {
+            sendError("봇이 쓸 수 없는 명령입니다: " + cmd);
             return;
         }
 
@@ -140,6 +150,29 @@ public class ClientHandler implements Runnable {
             case Protocol.ROOM_LIST:
                 send(Protocol.make(Protocol.ROOM_LIST, server.getRoomListString()));
                 break;
+
+            // ----- AI 봇 (6주차, 현규) -----
+            case Protocol.BOT_LOGIN: {
+                // /BOT_LOGIN|봇닉네임|토큰|방번호  (서버 안에서 띄운 봇만 보낸다)
+                String[] v = Protocol.split(line, 4);
+                if (v.length < 4) {
+                    send(Protocol.make(Protocol.LOGIN_FAIL, "형식이 올바르지 않습니다"));
+                    return;
+                }
+                handleBotLogin(v[1], v[2], v[3]);
+                break;
+            }
+
+            case Protocol.BOT_ADD:
+                handleBotAdd();
+                break;
+
+            case Protocol.BOT_REMOVE: {
+                // /BOT_REMOVE|봇닉네임
+                String[] v = Protocol.split(line, 2);
+                handleBotRemove(v.length < 2 ? "" : v[1].trim());
+                break;
+            }
 
             // ----- 방 관리 (2주차, 예린) -----
             case Protocol.ROOM_CREATE: {
@@ -518,7 +551,7 @@ public class ClientHandler implements Runnable {
         List<String> avatars = new ArrayList<>();
         for (String nick : players.split(Protocol.LIST_SEP)) {
             if (!nick.isEmpty()) {
-                avatars.add(nick + Protocol.SCORE_SEP + server.getAccountManager().getAvatar(nick));
+                avatars.add(nick + Protocol.SCORE_SEP + server.avatarOf(nick));   // 봇이면 봇 사진 번호 (6주차)
             }
         }
         room.broadcast(Protocol.make(Protocol.PLAYER_AVATARS, String.join(Protocol.LIST_SEP, avatars)));
@@ -642,7 +675,13 @@ public class ClientHandler implements Runnable {
 
         if (empty) {
             server.removeRoom(room.getId());
-            Server.log(room.getId() + "번 방 삭제 (0명)");
+            Server.log(room.getId() + "번 방 삭제 (사람 0명)");
+            // 사람이 다 나가면 남은 봇도 정리한다. 봇이 나갈 때는 이미 방이 닫혀 있어 다시 여기로 오지 않는다 (6주차)
+            if (!bot) {
+                for (Player b : room.getBots()) {
+                    b.getHandler().disconnect();
+                }
+            }
             return;
         }
 
@@ -752,6 +791,137 @@ public class ClientHandler implements Runnable {
         }
     }
 
+    // ===================== AI 봇 (6주차, 현규) =====================
+
+    // 봇이 보낼 수 있는 명령: 게임 진행과 자유 채팅, 결과 화면 복귀뿐
+    private static boolean isBotCommand(String cmd) {
+        switch (cmd) {
+            case Protocol.CHAT:
+            case Protocol.CARD_PICK:
+            case Protocol.SPEAK:
+            case Protocol.VOTE:
+            case Protocol.GUESS:
+            case Protocol.BACK_TO_ROOM:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /*
+     * /BOT_ADD 처리 (방장만, 대기실에서)
+     * 빈 자리가 있으면 서버가 봇 이름·사진을 정하고 봇을 띄운다. 실제 입장은 봇이 /BOT_LOGIN 했을 때.
+     */
+    private void handleBotAdd() {
+        Room room = currentRoom;
+        Player me = player;
+        if (room == null || me == null) {
+            sendError("방에 들어가 있지 않습니다");
+            return;
+        }
+        synchronized (room) {
+            if (room.getHost() != me) {
+                sendError("방장만 봇을 추가할 수 있습니다");
+                return;
+            }
+            if (room.getState() != RoomState.WAIT) {
+                sendError("게임 중에는 봇을 추가할 수 없습니다");
+                return;
+            }
+            if (Countdown.isRunning(room)) {
+                sendError("시작 카운트다운 중에는 봇을 추가할 수 없습니다");
+                return;
+            }
+        }
+        String name = server.reserveBot(room);
+        if (name == null) {
+            sendError("빈 자리가 없어 봇을 추가할 수 없습니다");
+            return;
+        }
+        server.launchBot(name, room.getId());
+    }
+
+    /*
+     * /BOT_REMOVE|봇닉네임 처리 (방장만, 대기실에서)
+     * 봇의 접속을 끊으면 사람이 나갈 때와 같은 정리(퇴장 알림, 참가자 목록 갱신)가 된다.
+     */
+    private void handleBotRemove(String name) {
+        Room room = currentRoom;
+        Player me = player;
+        if (room == null || me == null) {
+            sendError("방에 들어가 있지 않습니다");
+            return;
+        }
+        synchronized (room) {
+            if (room.getHost() != me) {
+                sendError("방장만 봇을 뺄 수 있습니다");
+                return;
+            }
+            if (room.getState() != RoomState.WAIT) {
+                sendError("게임 중에는 봇을 뺄 수 없습니다");
+                return;
+            }
+        }
+        ClientHandler target = server.findOnline(name);
+        if (target == null || !target.isBot() || target.getCurrentRoom() != room) {
+            sendError("이 방에 그 봇이 없습니다");
+            return;
+        }
+        target.disconnect();
+    }
+
+    /*
+     * /BOT_LOGIN|봇닉네임|토큰|방번호 처리 (서버가 띄운 봇만)
+     * 토큰(서버가 켜질 때 만든 비밀 값)과 "들어올 예정" 목록을 확인한 뒤 바로 그 방에 넣는다.
+     * 계정이 없으므로 AccountManager는 거치지 않는다 → 전적·친구에 남지 않는다.
+     */
+    private void handleBotLogin(String name, String token, String roomIdStr) {
+        if (nickname != null) {
+            sendError("이미 로그인했습니다");
+            return;
+        }
+        if (!server.isBotToken(token)) {
+            send(Protocol.make(Protocol.LOGIN_FAIL, "봇 인증에 실패했습니다"));
+            return;
+        }
+        int roomId;
+        try {
+            roomId = Integer.parseInt(roomIdStr.trim());
+        } catch (NumberFormatException e) {
+            send(Protocol.make(Protocol.LOGIN_FAIL, "방 번호가 올바르지 않습니다"));
+            return;
+        }
+        if (!server.takePendingBot(name, roomId)) {
+            send(Protocol.make(Protocol.LOGIN_FAIL, "예정에 없는 봇입니다"));
+            return;
+        }
+        Room room = server.findRoom(roomId);
+        if (room == null || !server.addOnline(name, this)) {
+            server.releaseBot(name);
+            send(Protocol.make(Protocol.LOGIN_FAIL, room == null ? Room.ERR_CLOSED : "이미 접속 중"));
+            return;
+        }
+
+        nickname = name;
+        bot = true;
+        send(Protocol.make(Protocol.LOGIN_OK, name));
+
+        Player me = new Player(this);
+        String joinError = room.joinBot(me);
+        if (joinError != null) {
+            // 봇을 띄우는 사이 사람이 들어와 자리가 찼거나 게임이 시작된 경우
+            send(Protocol.make(Protocol.ROOM_JOIN_FAIL, joinError));
+            broadcastSystem(room, name + "을(를) 넣지 못했습니다 (" + joinError + ")");
+            disconnect();
+            return;
+        }
+        currentRoom = room;
+        player = me;
+
+        sendRoomEntered(room, name + "(AI)님이 입장했습니다.");
+        Server.log(name + " → " + room.getId() + "번 방 봇 입장 (" + room.getPlayerCount() + "/" + room.getMaxPlayers() + ")");
+    }
+
     // 회원가입 규칙 검사 (2주차 회의 기준)
     private String checkRegisterFormat(String nick, String pw) {
         // 닉네임 변경에서도 같은 검사를 쓰려고 AccountManager로 옮겼다
@@ -809,7 +979,11 @@ public class ClientHandler implements Runnable {
 
         if (nickname != null) {
             server.removeOnline(nickname, this);
-            server.notifyFriendsOf(nickname);   // 친구들 목록에서 오프라인으로 (5주차)
+            if (bot) {
+                server.releaseBot(nickname);   // 봇 이름·사진을 다음 봇이 쓸 수 있게 돌려놓기 (6주차)
+            } else {
+                server.notifyFriendsOf(nickname);   // 친구들 목록에서 오프라인으로 (5주차)
+            }
         } else {
             Server.log(who() + " 로그인 전 접속 종료");
         }
@@ -825,6 +999,10 @@ public class ClientHandler implements Runnable {
 
     public String getNickname() {
         return nickname;
+    }
+
+    public boolean isBot() {
+        return bot;
     }
 
     public Room getCurrentRoom() {

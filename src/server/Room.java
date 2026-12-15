@@ -92,21 +92,81 @@ public class Room {
     }
 
     /*
+     * AI 봇 입장 (6주차, 현규). 방장이 /BOT_ADD로 넣은 봇이라 비밀번호는 보지 않는다.
+     * 봇은 방장이 될 수 없으므로 host는 건드리지 않는다 (방장이 있는 방에만 봇을 넣을 수 있다).
+     */
+    public synchronized String joinBot(Player p) {
+        if (closed || host == null) {
+            return ERR_CLOSED;
+        }
+        if (state != RoomState.WAIT) {
+            return ERR_PLAYING;
+        }
+        if (players.size() >= maxPlayers) {
+            return ERR_FULL;
+        }
+        if (!players.contains(p)) {
+            players.add(p);
+            notifyListChange();
+        }
+        return null;
+    }
+
+    // 방에 있는 봇 목록 (봇 빼기·정리용 복사본)
+    public synchronized List<Player> getBots() {
+        List<Player> bots = new ArrayList<>();
+        for (Player p : players) {
+            if (p.isBot()) {
+                bots.add(p);
+            }
+        }
+        return bots;
+    }
+
+    // 사람(봇이 아닌 참가자) 수
+    public synchronized int getHumanCount() {
+        int n = 0;
+        for (Player p : players) {
+            if (!p.isBot()) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    // 사람이 쓰는 프로필 번호와 겹치지 않는 사진을 고르려고 쓴다
+    public synchronized List<String> getNicknames() {
+        List<String> names = new ArrayList<>();
+        for (Player p : players) {
+            names.add(p.getNickname());
+        }
+        return names;
+    }
+
+    /*
      * 방에서 나간다. 방장이 나가면 남은 사람 중 가장 먼저 들어온 사람에게 방장을 넘긴다.
-     * @return 나간 뒤 0명이 되면 true (방을 삭제해야 함)
+     * @return 나간 뒤 사람이 0명이 되면 true (방을 삭제해야 함. 봇만 남았으면 봇도 정리해야 함)
      */
     public synchronized boolean leave(Player p) {
         players.remove(p);
         viewingResult.remove(p);   // 결과 화면에서 바로 나간 사람 때문에 시작이 막히지 않게
 
-        if (players.isEmpty()) {
+        // 사람이 한 명도 안 남으면(봇만 남아도) 방을 닫는다. 남은 봇은 ClientHandler가 정리한다 (6주차)
+        Player firstHuman = null;
+        for (Player q : players) {
+            if (!q.isBot()) {
+                firstHuman = q;
+                break;
+            }
+        }
+        if (firstHuman == null) {
             host = null;
             closed = true;    // 이제부터 join()은 실패 → 삭제 직전에 누가 들어오는 일을 막는다
             return true;
         }
 
         if (host == p) {
-            host = players.get(0);   // 입장 순서상 가장 오래 있던 사람
+            host = firstHuman;   // 입장 순서상 가장 오래 있던 사람. 봇은 방장이 될 수 없다 (6주차)
         }
         notifyListChange();   // 0명이 된 경우는 Server.removeRoom()이 알리므로 여기서는 남은 사람이 있을 때만
         return false;

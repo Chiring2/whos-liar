@@ -253,6 +253,105 @@ public class Server {
         return accountManager;
     }
 
+    // ===================== AI 봇 (6주차, 현규) =====================
+    /*
+     * 방장이 /BOT_ADD를 보내면 서버가 이 컴퓨터 안에서 봇(bot.BotClient)을 하나 띄워 localhost로 접속시킨다.
+     * 봇은 사람과 같은 소켓·같은 메시지로 게임을 하고, 계정이 없어서 전적·친구에 남지 않는다.
+     *
+     * 1) reserveBot(): 이름(봇탐정N)과 사진 번호를 정해 "들어올 예정" 목록에 넣는다
+     * 2) launchBot(): 봇 스레드 시작 → 봇이 /BOT_LOGIN|이름|토큰|방번호 를 보낸다
+     * 3) ClientHandler가 토큰과 예정 목록을 확인하고(takePendingBot) 방에 넣는다
+     * 토큰은 서버가 켜질 때마다 새로 만드는 비밀 값이라, 사람이 /BOT_LOGIN을 흉내 내도 들어올 수 없다.
+     */
+    private final String botToken = java.util.UUID.randomUUID().toString();
+    private final java.util.Map<String, Integer> pendingBots = new java.util.HashMap<>();      // 봇 이름 → 들어갈 방 번호 (this로 잠금)
+    private final ConcurrentHashMap<String, Integer> botAvatars = new ConcurrentHashMap<>();   // 봇 이름 → 사진 번호
+    private static final int MAX_BOT_NO = 99;   // 봇탐정1 ~ 봇탐정99 (닉네임 8자 제한 안)
+
+    public boolean isBotToken(String token) {
+        return botToken.equals(token);
+    }
+
+    /*
+     * 봇 한 명 자리 잡기. 방이 꽉 찼으면(들어올 예정인 봇 포함) null.
+     * 여러 번 빠르게 눌러도 같은 이름·자리를 두 번 주지 않도록 서버 잠금 안에서 정한다.
+     */
+    public synchronized String reserveBot(Room room) {
+        int pendingHere = 0;
+        java.util.Set<Integer> used = new java.util.HashSet<>();
+        for (java.util.Map.Entry<String, Integer> e : pendingBots.entrySet()) {
+            if (e.getValue() == room.getId()) {
+                pendingHere++;
+                used.add(avatarOf(e.getKey()));
+            }
+        }
+        if (room.getPlayerCount() + pendingHere >= room.getMaxPlayers()) {
+            return null;
+        }
+
+        String name = null;
+        for (int n = 1; n <= MAX_BOT_NO; n++) {
+            String candidate = Protocol.BOT_PREFIX + n;
+            if (!online.containsKey(candidate) && !pendingBots.containsKey(candidate)) {
+                name = candidate;
+                break;
+            }
+        }
+        if (name == null) {
+            return null;
+        }
+
+        // 사진: 방 사람들(과 들어올 봇)이 안 쓰는 번호 중 무작위, 다 쓰였으면 아무거나
+        for (String nick : room.getNicknames()) {
+            used.add(avatarOf(nick));
+        }
+        List<Integer> free = new ArrayList<>();
+        for (int a = 1; a <= Protocol.AVATAR_COUNT; a++) {
+            if (!used.contains(a)) {
+                free.add(a);
+            }
+        }
+        java.util.Random random = java.util.concurrent.ThreadLocalRandom.current();
+        int avatar = free.isEmpty()
+                ? random.nextInt(Protocol.AVATAR_COUNT) + 1
+                : free.get(random.nextInt(free.size()));
+
+        pendingBots.put(name, room.getId());
+        botAvatars.put(name, avatar);
+        return name;
+    }
+
+    // 봇이 /BOT_LOGIN 했을 때: 예정 목록에 이 이름·방으로 있으면 꺼내고 true
+    public synchronized boolean takePendingBot(String name, int roomId) {
+        Integer expected = pendingBots.get(name);
+        if (expected == null || expected != roomId) {
+            return false;
+        }
+        pendingBots.remove(name);
+        return true;
+    }
+
+    // 봇이 접속하지 못했거나 나갔을 때 이름·사진을 돌려놓는다
+    public synchronized void releaseBot(String name) {
+        pendingBots.remove(name);
+        botAvatars.remove(name);
+    }
+
+    // 봇 스레드를 띄운다. 접속에 실패하면 자리를 돌려놓는다
+    public void launchBot(String name, int roomId) {
+        bot.BotClient client = new bot.BotClient(name, botToken, roomId, () -> releaseBot(name));
+        Thread t = new Thread(client, "bot-" + name);
+        t.setDaemon(true);   // 서버가 꺼질 때 봇 때문에 프로그램이 안 끝나는 일이 없게
+        t.start();
+        log("봇 " + name + " 띄움 → " + roomId + "번 방");
+    }
+
+    // 프로필 사진 번호: 봇이면 봇에게 정한 번호, 사람이면 계정에 저장된 번호
+    public int avatarOf(String nickname) {
+        Integer bot = botAvatars.get(nickname);
+        return bot != null ? bot : accountManager.getAvatar(nickname);
+    }
+
     // ===================== 전송 =====================
 
     // 정해진 대상들에게 같은 메시지를 보낸다. 
