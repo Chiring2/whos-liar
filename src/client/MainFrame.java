@@ -12,6 +12,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
  
 import common.Protocol;
+import client.anim.*;
  
 public class MainFrame extends JFrame {
  
@@ -566,6 +567,7 @@ public class MainFrame extends JFrame {
                 waitingRoomPanel.setPlayers(detail);
  
                 currentPlayers = detail;
+                if (gamePanel.currentScene() instanceof TableScene table) table.setPlayers(detail);
  
                 break;
  
@@ -605,6 +607,7 @@ public class MainFrame extends JFrame {
                     if ("GAME".equals(currentScreen)
                             && freeChatStage) {
  
+                        if (gamePanel.currentScene() instanceof FreeChatScene table) table.say(chat[1], chat[2]);
                         freeChatPanel.addChat(
                             chat[1],
                             chat[2]
@@ -730,6 +733,8 @@ public class MainFrame extends JFrame {
                         parts[3]
                     );
  
+                    gamePanel.playScene(new RoundStartScene(current, total, parts[3]));
+
                     // 첫 라운드에 모드별 규칙 안내
                     if (current == 1) {
  
@@ -766,6 +771,7 @@ public class MainFrame extends JFrame {
                     int seconds =
                         Integer.parseInt(parts[2]);
  
+                    gamePanel.playScene(new CardScene(cardCount, currentNickname));
                     cardSelectionPanel.startSelection(
                         cardCount,
                         this::sendCardPick
@@ -805,6 +811,7 @@ public class MainFrame extends JFrame {
                     int number =
                         Integer.parseInt(parts[1]);
  
+                    if (gamePanel.currentScene() instanceof CardScene cards) cards.markTaken(number, parts[2]);
                     cardSelectionPanel.markTaken(
                         number,
                         parts[2]
@@ -828,6 +835,7 @@ public class MainFrame extends JFrame {
  
                 if (parts.length == 3) {
  
+                    gamePanel.playScene(new RoleRevealScene(parts[1], parts[2]));
                     cardSelectionPanel.showMyRole(
                         parts[1],
                         parts[2]
@@ -868,6 +876,7 @@ public class MainFrame extends JFrame {
                         speechStageShown = true;
                     }
  
+                    gamePanel.playScene(new SpeakerCloseupScene(speaker, seconds));
                     speechPanel.setTurn(
                         speaker,
                         currentNickname
@@ -896,6 +905,7 @@ public class MainFrame extends JFrame {
  
                 if (parts.length == 3) {
  
+                    if (gamePanel.currentScene() instanceof SpeakerCloseupScene closeup) closeup.onSpeech(parts[1], parts[2]);
                     speechPanel.addSpeech(
                         parts[1],
                         parts[2]
@@ -922,6 +932,7 @@ public class MainFrame extends JFrame {
                         Integer.parseInt(detail.trim());
  
                     freeChatStage = true;
+                    gamePanel.playScene(new FreeChatScene(currentPlayers, currentNickname));
  
                     freeChatPanel.startChat(
                         seconds,
@@ -991,6 +1002,7 @@ public class MainFrame extends JFrame {
                     freeChatPanel.finishChat();
  
                     voteStartedThisRound = true;
+                    gamePanel.playScene(new VoteScene(currentPlayers, currentNickname));
                     lastVoteCounts = "";
  
                     // 후보 목록이 따로 전달되면 재투표
@@ -1083,6 +1095,7 @@ public class MainFrame extends JFrame {
             case Protocol.VOTE_RESULT:
  
                 lastVoteCounts = detail;
+                gamePanel.playScene(new VoteResultScene(detail, waitingRoomPanel.getCurrentMode(), votePanel.isRevote()));
  
                 // 게임 모드에 따라 동점 안내 구분
                 votePanel.showResults(
@@ -1137,6 +1150,7 @@ public class MainFrame extends JFrame {
                     int votes =
                         Integer.parseInt(parts[2]);
  
+                    gamePanel.playScene(new VerdictScene(new VerdictScene.Reveal(parts[1], votes, parts[3], lastVoteCounts)));
                     outcomePanel.showReveal(
                         parts[1],
                         votes,
@@ -1180,6 +1194,7 @@ public class MainFrame extends JFrame {
                     int seconds =
                         Integer.parseInt(parts[2]);
  
+                    gamePanel.playScene(new VerdictScene(new VerdictScene.Guess(parts[1], currentNickname, seconds)));
                     outcomePanel.showGuess(
                         parts[1],
                         currentNickname,
@@ -1243,6 +1258,7 @@ public class MainFrame extends JFrame {
                 votePanel.finishVote();
  
                 // 확장된 결과 데이터를 화면으로 전달
+                gamePanel.playScene(new VerdictScene(new VerdictScene.Result(winner, liar, word, scoreChanges, liarWord, spy)));
                 outcomePanel.showRoundResult(
                     winner,
                     liar,
@@ -1303,6 +1319,7 @@ public class MainFrame extends JFrame {
                 freeChatPanel.finishChat();
                 votePanel.finishVote();
  
+                gamePanel.playScene(null);
                 gamePanel.updateScores(detail);
  
                 // 최종 순위에서 내 줄 표시와 1위 사진에 쓴다 (6주차)
@@ -1621,6 +1638,7 @@ public class MainFrame extends JFrame {
  
     // 일반 투표 및 재투표
     private void sendVote(String nickname) {
+        if (gamePanel.currentScene() instanceof VoteScene table) table.select(nickname);
  
         sendRoomCommand(
             Protocol.make(
