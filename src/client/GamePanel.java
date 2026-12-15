@@ -9,6 +9,8 @@ import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
 import common.Protocol;
+import client.anim.Animator;
+import client.anim.Scene;
 
 public class GamePanel extends JPanel {
 
@@ -60,8 +62,7 @@ public class GamePanel extends JPanel {
 
     // 타이머
     private final JProgressBar timerBar = new JProgressBar();
-    private Timer phaseTimer;
-    private int remainingSeconds;
+    private final Animator animator = new Animator(this::updateTimerLabel);
 
     public GamePanel() {
         setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
@@ -118,7 +119,11 @@ public class GamePanel extends JPanel {
 
         Theme.styleSurface(stagePanel);
         showStageText("서버에서 라운드 시작을 기다리고 있습니다.");
-        add(stagePanel, BorderLayout.CENTER);
+        JPanel center = new JPanel(new BorderLayout());
+        center.setOpaque(false);
+        center.add(animator, BorderLayout.NORTH);
+        center.add(stagePanel, BorderLayout.CENTER);
+        add(center, BorderLayout.CENTER);
 
         roundLogArea.setEditable(false);
         roundLogArea.setFont(Theme.BODY_FONT);
@@ -269,39 +274,16 @@ public class GamePanel extends JPanel {
             String phaseName,
             int seconds) {
 
-        stopPhaseTimer();
-
         phaseLabel.setText(
             "현재 단계: " + phaseName
         );
 
-        remainingSeconds =
-            Math.max(0, seconds);
-
-        timerBar.setMaximum(Math.max(1, remainingSeconds));
-        updateTimerLabel();
-
-        if (remainingSeconds > 0) {
-
-            phaseTimer = new Timer(1000, e -> {
-
-                remainingSeconds =
-                    Math.max(0, remainingSeconds - 1);
-
-                updateTimerLabel();
-
-                if (remainingSeconds == 0) {
-
-                    stopPhaseTimer();
-                }
-            });
-
-            phaseTimer.start();
-        }
+        timerBar.setMaximum(Math.max(1, seconds));
+        animator.countdown(seconds);
     }
 
     // 남은 시간 표시
-    private void updateTimerLabel() {
+    private void updateTimerLabel(int remainingSeconds) {
 
         timerLabel.setText(
             "남은 시간: " + remainingSeconds + "초"
@@ -314,14 +296,16 @@ public class GamePanel extends JPanel {
     }
 
 
-    // 기존 타이머 종료
+    public void playScene(Scene scene) {
+        animator.play(scene);
+    }
+
+    public Scene currentScene() {
+        return animator.currentScene();
+    }
+
     public void stopPhaseTimer() {
-
-        if (phaseTimer != null) {
-
-            phaseTimer.stop();
-            phaseTimer = null;
-        }
+        animator.stopCountdown();
     }
 
     // 게임 단계에 따라 중앙 화면 교체
@@ -360,7 +344,7 @@ public class GamePanel extends JPanel {
     // 게임 화면 초기화
     public void resetGame() {
 
-        stopPhaseTimer();
+        animator.reset();
 
         modeLabel.setText("게임 모드: -");
         roundLabel.setText("라운드: - / -");
