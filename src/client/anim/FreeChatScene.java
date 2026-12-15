@@ -22,6 +22,10 @@ public final class FreeChatScene extends TableScene {
                 ? CharacterArt.Face.TALKING : CharacterArt.Face.NORMAL;
     }
 
+    @Override protected boolean highlighted(String name) {
+        return name.equals(speaker) && System.nanoTime() < expires;
+    }
+
     @Override protected void paintAboveSeats(Graphics2D g, int w, int h) {
         Point p = position(speaker, w, h);
         if (p == null || System.nanoTime() >= expires || text.isEmpty()) return;
@@ -46,7 +50,7 @@ public final class FreeChatScene extends TableScene {
         if (p.x < w / 3) anchor += width / 2 - 12;
         if (p.x > w * 2 / 3) anchor -= width / 2 - 12;
         int x = Math.max(3, Math.min(w - width - 3, anchor - width / 2));
-        int y = Math.max(1, p.y - 51);
+        int y = Math.max(1, headTop(speaker, w, h) - 32); // 머리가 아니라 모자 위에 띄운다
         g.setColor(Theme.TEXT);
         g.fillRoundRect(x, y, width, 24, 12, 12);
         g.fillPolygon(new int[]{p.x - 4, p.x + 5, p.x}, new int[]{y + 21, y + 21, y + 30}, 3);

@@ -271,6 +271,11 @@ public class GeminiBrain implements AIBrain {
             log(line.length() + "자라 길어서 버림: " + line);
             return null;
         }
+        // 앞 사람 말을 그대로 따라 하면 티가 나서 버린다
+        if (backup.alreadySaid(line)) {
+            log("앞에서 나온 말과 같아서 버림: " + line);
+            return null;
+        }
         return line;
     }
 

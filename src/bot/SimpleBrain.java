@@ -98,10 +98,15 @@ public class SimpleBrain implements AIBrain {
         if (suspect == null) {
             suspect = chooseSuspect(new ArrayList<>(others));
         }
+        List<String> lines = new ArrayList<>();
         if (suspect == null) {
-            return NEUTRAL_LINES[random.nextInt(NEUTRAL_LINES.length)];
+            lines.addAll(List.of(NEUTRAL_LINES));
+        } else {
+            for (String f : SUSPECT_LINES) {
+                lines.add(String.format(f, suspect));
+            }
         }
-        return String.format(SUSPECT_LINES[random.nextInt(SUSPECT_LINES.length)], suspect);
+        return pickUnused(lines, lines.toArray(new String[0]));
     }
 
     @Override
@@ -181,13 +186,13 @@ public class SimpleBrain implements AIBrain {
     private String pickUnused(List<String> first, String[] backup) {
         List<String> pool = new ArrayList<>();
         for (String s : first) {
-            if (!usedLines.contains(s)) {
+            if (!usedLines.contains(s) && !alreadySaid(s)) {
                 pool.add(s);
             }
         }
         if (pool.isEmpty()) {
             for (String s : backup) {
-                if (!usedLines.contains(s)) {
+                if (!usedLines.contains(s) && !alreadySaid(s)) {
                     pool.add(s);
                 }
             }
@@ -198,6 +203,21 @@ public class SimpleBrain implements AIBrain {
         String line = pool.get(random.nextInt(pool.size()));
         usedLines.add(line);
         return line.endsWith(".") || line.endsWith("?") || line.endsWith("!") ? line : line + ".";
+    }
+
+    /*
+     * 이번 라운드에 누가 이미 한 말과 (거의) 같은지.
+     * 봇끼리 같은 제시어·같은 힌트 목록을 받아서 두 봇이 똑같은 말을 하는 일이 있었다 (12/16).
+     */
+    synchronized boolean alreadySaid(String line) {
+        String t = line.replaceAll("[^가-힣a-zA-Z0-9]", "");
+        for (String[] s : speeches) {
+            String said = s[1].replaceAll("[^가-힣a-zA-Z0-9]", "");
+            if (t.equals(said) || Hints.overlap(line, s[1]) >= 0.7) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<String> withoutMe(List<String> candidates) {

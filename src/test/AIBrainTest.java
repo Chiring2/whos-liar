@@ -211,6 +211,28 @@ public class AIBrainTest {
         cat.onRole(Protocol.CITIZEN, "고양이");
         s = cat.speak();
         check("3-16. 사전 풀이처럼 긴 답은 버리고 대체 문장 (" + s + ")", okLine(s) && s.length() < 40 && !s.contains("발톱"));
+
+        // 같은 제시어를 받은 봇 둘이 앞 사람 말을 보고 다른 말을 하는지 (12/16 봇 3명 게임에서 같은 말이 나왔다)
+        boolean allDiff = true;
+        for (int seed = 0; seed < 30; seed++) {
+            SimpleBrain b1 = new SimpleBrain("봇1", Hints.get(), new Random(seed));
+            SimpleBrain b2 = new SimpleBrain("봇2", Hints.get(), new Random(seed));
+            b1.onRole(Protocol.CITIZEN, "사과");
+            b2.onRole(Protocol.CITIZEN, "사과");
+            String first = b1.speak();
+            b2.onSpeech("봇1", first);
+            if (b2.speak().equals(first)) {
+                allDiff = false;
+            }
+        }
+        check("3-17. 봇 둘이 같은 설명을 하지 않음 (30판)", allDiff);
+
+        fake(200, "말: 저는 이거 자주 먹어요\n같이 맞는 단어: 배, 귤", 0);
+        GeminiBrain copy = new GeminiBrain(new SimpleBrain("봇D", Hints.get(), new Random(8)), fresh);
+        copy.onRole(Protocol.CITIZEN, "사과");
+        copy.onSpeech("봇 탐정1", "저는 이거 자주 먹어요.");
+        s = copy.speak();
+        check("3-18. LLM이 앞 사람 말을 따라 하면 버리고 대체 문장 (" + s + ")", okLine(s) && !s.startsWith("저는 이거 자주 먹어요"));
     }
 
     // api_key.txt가 있을 때만. 키는 화면에 찍지 않는다. 말투가 괜찮은지 눈으로 보려고 예시를 여러 개 찍는다

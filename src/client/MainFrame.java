@@ -582,6 +582,7 @@ public class MainFrame extends JFrame {
  
                 // 대기실 사진 줄에도 같은 번호를 넘긴다 (6주차, 현규)
                 waitingRoomPanel.setAvatars(detail);
+                CharacterArt.rememberAvatars(detail);   // 게임 캐릭터를 프로필 사진과 같은 사람으로
  
                 for (String pair : detail.split(Protocol.LIST_SEP)) {
  
@@ -739,7 +740,7 @@ public class MainFrame extends JFrame {
                         parts[3]
                     );
  
-                    gamePanel.playScene(new RoundStartScene(current, total, parts[3]));
+                    gamePanel.playScene(new RoundStartScene(current, total, parts[3], currentNickname));
 
                     // 첫 라운드에 모드별 규칙 안내
                     if (current == 1) {
@@ -777,7 +778,7 @@ public class MainFrame extends JFrame {
                     int seconds =
                         Integer.parseInt(parts[2]);
  
-                    gamePanel.playScene(new CardScene(cardCount, currentNickname));
+                    gamePanel.playScene(new CardScene(cardCount, currentNickname, cardSelectionPanel::pick));
                     cardSelectionPanel.startSelection(
                         cardCount,
                         this::sendCardPick

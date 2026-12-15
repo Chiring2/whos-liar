@@ -9,7 +9,7 @@ import javax.swing.border.EmptyBorder;
 
 import common.Protocol;
 
-public class FreeChatPanel extends JPanel {
+public class FreeChatPanel extends JPanel implements GamePanel.Compact {
 
     private final JLabel statusLabel =
         new JLabel(
@@ -34,6 +34,13 @@ public class FreeChatPanel extends JPanel {
     private Timer closeTimer;
 
     private boolean active = false;
+
+    private JScrollPane scroll;
+    private JPanel controls;
+    private JPanel inputPanel;
+    private final JLabel stripTitle = new JLabel("자유 채팅");
+    private final JLabel stripHint = new JLabel("제시어를 직접 말하지 않고 대화하세요.");
+    private boolean compact = false;
 
     // 독립 실행용 생성자
     public FreeChatPanel() {
@@ -62,7 +69,7 @@ public class FreeChatPanel extends JPanel {
         chatArea.setBackground(PaperFormPanel.PAPER);
         chatArea.setBorder(new EmptyBorder(12, 14, 12, 14));
 
-        JScrollPane scroll = new JScrollPane(chatArea);
+        scroll = new JScrollPane(chatArea);
         Theme.styleScroll(scroll);
         scroll.getViewport().setBackground(PaperFormPanel.PAPER);
 
@@ -72,8 +79,8 @@ public class FreeChatPanel extends JPanel {
         Theme.styleInput(chatField);
         Theme.styleButton(sendButton, Theme.ButtonType.PRIMARY);
 
-        JPanel inputPanel =
-            new JPanel(new BorderLayout(8, 0));
+        inputPanel =
+            new JPanel(new BorderLayout(14, 0));
 
         inputPanel.setOpaque(false);
 
@@ -93,7 +100,7 @@ public class FreeChatPanel extends JPanel {
             this::sendEmoji
         );
 
-        JPanel controls =
+        controls =
             new JPanel(new BorderLayout(0, 6));
 
         controls.setOpaque(false);
@@ -116,6 +123,31 @@ public class FreeChatPanel extends JPanel {
         chatField.addActionListener(e -> sendChat());
 
         setInputEnabled(false);
+    }
+
+    // 무대 아래 띠에서는 말풍선과 사건 기록이 대화를 보여 주니 기록 칸을 접는다
+    @Override public void setCompact(boolean on) {
+        if (compact == on) return;
+        compact = on;
+        // 띠가 낮아서 제목은 왼쪽, 이모티콘·입력 줄은 그 옆 종이 위에 나란히 둔다
+        removeAll();
+        emojiBar.setPaper(on);
+        if (on) {
+            StagePaper.sub(stripHint);
+            StagePaper.input(chatField);
+            StagePaper.button(sendButton);
+            StagePaper.layout(this, StagePaper.heading(stripTitle, stripHint), StagePaper.body(controls));
+        } else {
+            setLayout(new BorderLayout(Theme.GAP, Theme.GAP));
+            setBorder(new EmptyBorder(Theme.GAP, Theme.GAP, Theme.GAP, Theme.GAP));
+            Theme.styleInput(chatField);
+            Theme.styleButton(sendButton, Theme.ButtonType.PRIMARY);
+            add(statusLabel, BorderLayout.NORTH);
+            add(scroll, BorderLayout.CENTER);
+            add(controls, BorderLayout.SOUTH);
+        }
+        revalidate();
+        repaint();
     }
 
     // 자유 채팅 시작
