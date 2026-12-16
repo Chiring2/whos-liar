@@ -25,7 +25,6 @@ import javax.swing.ButtonModel;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
@@ -226,18 +225,16 @@ public class LobbyPanel extends JPanel {
 
     private void enter(Room room) {
         if (room.playing) {
-            JOptionPane.showMessageDialog(this, "게임 중인 방에는 입장할 수 없습니다.");
+            GameDialog.notice(this, "게임 중인 방에는 입장할 수 없습니다.");
             return;
         }
         String password = "";
         if (room.locked) {
             JPasswordField field = new JPasswordField(12);
-            int result = JOptionPane.showConfirmDialog(this, field, "방 비밀번호 (숫자 4자리)",
-                JOptionPane.OK_CANCEL_OPTION);
-            if (result != JOptionPane.OK_OPTION) return;
+            if (!GameDialog.enterRoom(this, null, field)) return;   // 게임 테마 입장 창 (12/16)
             password = new String(field.getPassword());
             if (!password.matches("[0-9]{4}")) {
-                JOptionPane.showMessageDialog(this, "방 비밀번호는 숫자 4자리여야 합니다.");
+                GameDialog.notice(this, "방 비밀번호는 숫자 4자리여야 합니다.");
                 return;
             }
         }

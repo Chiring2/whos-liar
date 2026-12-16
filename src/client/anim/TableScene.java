@@ -75,7 +75,10 @@ public class TableScene implements Scene {
     protected int headTop(String name, int w, int h) {
         Seat s = seatOf(name);
         if (s == null) return 0;
-        return (int) StageArt.fit(w, h).transform(new Point2D.Double(s.x, s.top() - 14 * s.s), null).getY();
+        // 나는 앞쪽에 뒷모습으로 크게 앉아 있어서 다른 자리와 몸 그림이 다르다. 다른 자리 공식(top)을 그대로 쓰면
+        // 테이블 가운데(카드 더미) 높이가 나와 내 말풍선이 카드 위에 뜬다. 내 모자 꼭대기(데모 좌표 약 548)를 쓴다 (12/16)
+        double top = name.equals(me) ? s.y - 145 * s.s : s.top() - 14 * s.s;
+        return (int) StageArt.fit(w, h).transform(new Point2D.Double(s.x, top), null).getY();
     }
 
     /** 실제 화면에서 그 사람 머리 반지름(px). */

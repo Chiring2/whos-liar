@@ -11,6 +11,10 @@ final class GameDialog extends JPanel {
     private final JButton cancel;
 
     private GameDialog(String title, JComponent content, boolean entry) {
+        this(title, content, entry ? "입장" : "확인", entry ? "취소" : null);
+    }
+
+    private GameDialog(String title, JComponent content, String primaryText, String cancelText) {
         super(new BorderLayout(0, Theme.GAP));
         this.title = title;
         Theme.stylePanel(this);
@@ -26,12 +30,12 @@ final class GameDialog extends JPanel {
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
         actions.setOpaque(false);
-        cancel = entry ? Theme.button("취소", Theme.ButtonType.SECONDARY) : null;
+        cancel = cancelText != null ? Theme.button(cancelText, Theme.ButtonType.SECONDARY) : null;
         if (cancel != null) {
             actions.add(cancel);
             actions.add(Box.createHorizontalStrut(8));
         }
-        primary = Theme.button(entry ? "입장" : "확인", Theme.ButtonType.PRIMARY);
+        primary = Theme.button(primaryText, Theme.ButtonType.PRIMARY);
         actions.add(primary);
         add(actions, BorderLayout.SOUTH);
     }
@@ -49,7 +53,20 @@ final class GameDialog extends JPanel {
             .open(parent, Dialog.ModalityType.MODELESS, null);
     }
 
+    /**
+     * 예/아니오를 묻는 확인 창. JOptionPane 기본 창은 윈도우 기본 모양이라 게임 테마와 안 맞아서 같은 틀로 띄운다 (12/16).
+     * @return 확인(yes) 버튼을 누르면 true, 취소·Esc·창 닫기는 false
+     */
+    static boolean confirm(Component parent, String title, String message, String yes) {
+        return new GameDialog(title, messageBody(title, message), yes, "취소")
+            .open(parent, Dialog.ModalityType.APPLICATION_MODAL, null);
+    }
+
     static GameDialog messagePanel(String title, String message) {
+        return new GameDialog(title, messageBody(title, message), false);
+    }
+
+    private static JScrollPane messageBody(String title, String message) {
         JTextArea text = new JTextArea(message);
         text.setFont(Theme.BODY_FONT);
         text.setForeground(PaperFormPanel.INK);
@@ -67,7 +84,7 @@ final class GameDialog extends JPanel {
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
         scroll.setPreferredSize(new Dimension(320, height));
-        return new GameDialog(title, scroll, false);
+        return scroll;
     }
 
     static boolean enterRoom(Component parent, JTextField roomNumber, JPasswordField password) {
