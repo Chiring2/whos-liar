@@ -34,7 +34,6 @@ import javax.swing.ButtonModel;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
@@ -235,8 +234,7 @@ public class MyPagePanel extends JPanel {
             setError("비밀번호가 틀렸습니다.");
             return;
         }
-        if (JOptionPane.showConfirmDialog(this, "닉네임을 '" + n + "'(으)로 바꿀까요?", "확인",
-                JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+        if (GameDialog.confirm(this, "닉네임 변경", "닉네임을 '" + n + "'(으)로 바꿀까요?", "변경")) {
             send.accept(Protocol.make(Protocol.NICK_CHANGE, n, pw));
         }
     }
@@ -258,8 +256,7 @@ public class MyPagePanel extends JPanel {
     }
 
     private void removeFriend(String name) {
-        if (JOptionPane.showConfirmDialog(this, name + "님을 친구 목록에서 삭제할까요?", "확인",
-                JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+        if (GameDialog.confirm(this, "친구 삭제", name + "님을 친구 목록에서 삭제할까요?", "삭제")) {
             statusNear = NEAR_FRIEND;
             send.accept(Protocol.make(Protocol.FRIEND_REMOVE, name));
         }

@@ -97,10 +97,23 @@ public final class VerdictScene implements Scene {
         if (lit) StageArt.thud(d, ct - REVEAL_STAMP_MS - 250);
 
         // 사람만 따로 그려야 그 위만 검게 칠할 수 있다
-        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(Math.max(1, w), Math.max(1, h), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        // d의 변환에는 화면 배율(윈도우 125%·150%)과 창 안에서 무대 위치가 들어 있다. 그대로 쓰고 g에 다시 그리면
+        // 배율·위치가 두 번 적용돼 사람이 오른쪽 아래로 밀려 안 보인다. 그래서 g 기준의 상대 변환으로 그리고,
+        // 흐려지지 않게 그림은 실제 화면 픽셀 크기로 만든다 (12/16 고침)
+        AffineTransform base = g.getTransform();
+        double zx = Math.max(1, Math.abs(base.getScaleX())), zy = Math.max(1, Math.abs(base.getScaleY()));
+        AffineTransform rel;
+        try {
+            rel = base.createInverse();
+        } catch (NoninvertibleTransformException e) {
+            rel = new AffineTransform();
+        }
+        rel.concatenate(d.getTransform());
+        rel.preConcatenate(AffineTransform.getScaleInstance(zx, zy));
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(Math.max(1, (int) Math.ceil(w * zx)), Math.max(1, (int) Math.ceil(h * zy)), java.awt.image.BufferedImage.TYPE_INT_ARGB);
         Graphics2D f = img.createGraphics();
         f.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        f.setTransform(d.getTransform());
+        f.setTransform(rel);
         boolean judged = ct >= REVEAL_STAMP_MS;
         CharacterArt.Face face = !judged ? CharacterArt.Face.NORMAL : caught ? CharacterArt.Face.SMIRK : CharacterArt.Face.POINTED;
         StageArt.closeFigure(f, CharacterArt.numberOf(r.accused()), face, false, false);
@@ -109,10 +122,16 @@ public final class VerdictScene implements Scene {
             f.setTransform(new AffineTransform());
             f.setComposite(AlphaComposite.SrcAtop.derive((float) shadow));
             f.setColor(new Color(0x0E0C0A));
-            f.fillRect(0, 0, w, h);
+            f.fillRect(0, 0, img.getWidth(), img.getHeight());
         }
         f.dispose();
-        if (shadow < 1) g.drawImage(img, 0, 0, null);
+        if (shadow < 1) {
+            Graphics2D p = (Graphics2D) g.create();
+            p.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            p.scale(1 / zx, 1 / zy);
+            p.drawImage(img, 0, 0, null);
+            p.dispose();
+        }
         if (!lit) anonymous(d);   // 머리 모양이나 모자로 누군지 티 나지 않게 불이 켜지기 전엔 모두 같은 그림자
         StageArt.closeTable(d);
 
