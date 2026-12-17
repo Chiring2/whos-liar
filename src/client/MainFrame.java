@@ -1232,11 +1232,12 @@ public class MainFrame extends JFrame {
             // ==============================
  
             // /ROUND_RESULT|승리팀|라이어|제시어
-            // |점수변경|라이어가받은단어|스파이
+            // |점수변경|라이어가받은단어|스파이|라이어의답
             case Protocol.ROUND_RESULT: {
  
+                // 라이어의 답에 | 가 들어 있어도 잘리지 않게 마지막 칸까지 한 번에 나눈다
                 String[] parts =
-                    Protocol.split(message, 7);
+                    Protocol.split(message, 8);
  
                 if (parts.length < 5) {
  
@@ -1258,6 +1259,9 @@ public class MainFrame extends JFrame {
  
                 String spy =
                     parts.length >= 7 ? parts[6] : "";
+
+                String guess =
+                    parts.length >= 8 ? parts[7] : "";
  
                 freeChatStage = false;
  
@@ -1265,7 +1269,7 @@ public class MainFrame extends JFrame {
                 votePanel.finishVote();
  
                 // 확장된 결과 데이터를 화면으로 전달
-                gamePanel.playScene(new VerdictScene(new VerdictScene.Result(winner, liar, word, scoreChanges, liarWord, spy)));
+                gamePanel.playScene(new VerdictScene(new VerdictScene.Result(winner, liar, word, scoreChanges, liarWord, spy, guess)));
                 outcomePanel.showRoundResult(
                     winner,
                     liar,

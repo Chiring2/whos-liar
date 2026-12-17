@@ -40,6 +40,8 @@ public class Game implements Runnable {
     public static final int VOTE_SECONDS = 10;      // 투표 (재투표 포함)
     public static final int GUESS_SECONDS = 20;     // 라이어 정답 입력
     public static final int REVEAL_SECONDS = 6;     // 정체 공개 화면을 보여 주는 시간
+    // 득표수(/VOTE_RESULT)를 보낸 뒤 정체 공개까지 기다리는 시간. 바로 보내면 표가 한 장씩 올라가는 개표 연출이 중간에 잘렸다 (12/17)
+    public static final int TALLY_SECONDS = 5;
     public static final int RESULT_SECONDS = 6;     // 라운드 결과 화면을 보여 주는 시간
 
     // 테스트 모드: 자동 테스트(GameFlowTest, ModeFlowTest)가 게임 한 판을 빨리 돌리려고 켠다.
@@ -71,7 +73,7 @@ public class Game implements Runnable {
     private final int minPlayers;                      // 이 모드의 최소 인원
 
     // 이 게임의 단계별 시간. 게임을 시작할 때 정해서 끝날 때까지 바뀌지 않는다
-    private final int cardSeconds, turnSeconds, freeChatSeconds, voteSeconds, guessSeconds, revealSeconds, resultSeconds;
+    private final int cardSeconds, turnSeconds, freeChatSeconds, voteSeconds, guessSeconds, revealSeconds, resultSeconds, tallySeconds;
     private final int roundIntroMillis, roleRevealMillis, speechShowMillis;
 
     // ----- 게임 전체 -----
@@ -115,6 +117,7 @@ public class Game implements Runnable {
         this.guessSeconds = testMode ? TEST_SECONDS : GUESS_SECONDS;
         this.revealSeconds = testMode ? TEST_SHOW_SECONDS : REVEAL_SECONDS;
         this.resultSeconds = testMode ? TEST_SHOW_SECONDS : RESULT_SECONDS;
+        this.tallySeconds = testMode ? 1 : TALLY_SECONDS;
         this.roundIntroMillis = testMode ? TEST_SHOW_MILLIS : ROUND_INTRO_MILLIS;
         this.roleRevealMillis = testMode ? TEST_SHOW_MILLIS : ROLE_REVEAL_MILLIS;
         this.speechShowMillis = testMode ? TEST_SHOW_MILLIS : SPEECH_SHOW_MILLIS;
@@ -333,7 +336,11 @@ public class Game implements Runnable {
             }
         }
 
-        // ----- 6. 정체 공개 -----
+        // ----- 6. 정체 공개 (개표 연출이 끝날 때까지 기다렸다가) -----
+        waitUntil(() -> false, tallySeconds);
+        if (isEnded() || checkLiarLeft()) {
+            return;
+        }
         Player accused;
         synchronized (this) {
             phase = GamePhase.REVEAL;
@@ -482,8 +489,10 @@ public class Game implements Runnable {
         // 끝 두 칸(4주차): 바보 모드면 라이어가 받은 단어, 스파이 모드면 스파이. 해당 모드가 아니면 빈 값
         String shownLiarWord = (isFool() && liarWord != null) ? liarWord : "";
         String shownSpy = (isSpyMode() && spyName != null) ? spyName : "";
+        // 마지막 칸(12/17): 라이어가 적은 답. 틀린 답도 결과 화면에서 제시어와 나란히 보여 주려고 보낸다 (정답 기회가 없었거나 시간 초과면 빈 값)
+        String shownGuess = guess == null ? "" : guess;
         room.broadcast(Protocol.make(Protocol.ROUND_RESULT, result, liarName, word,
-                String.join(Protocol.LIST_SEP, parts), shownLiarWord, shownSpy));
+                String.join(Protocol.LIST_SEP, parts), shownLiarWord, shownSpy, shownGuess));
         // 결과 화면이 새 칸을 아직 안 읽어도 내용을 알 수 있게 채팅 기록에도 남긴다
         if (!shownLiarWord.isEmpty() && liar != null) {
             ClientHandler.broadcastSystem(room, "라이어는 " + liarName + "였고 받은 단어는 " + shownLiarWord + "였습니다.");

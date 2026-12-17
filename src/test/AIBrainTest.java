@@ -162,6 +162,28 @@ public class AIBrainTest {
         fake(200, "아무도 아니에요", 0);
         check("3-8. 후보에 없는 이름이면 대체 두뇌가 고름", "현우".equals(brain.vote(List.of("현우", "봇1"))));
 
+        // 12/17: LLM이 말투가 다른 사람 플레이어만 몰아 찍던 문제
+        java.util.Set<String> picked = new java.util.HashSet<>();
+        for (int seed = 0; seed < 12; seed++) {
+            GeminiBrain lb = new GeminiBrain(new SimpleBrain("봇L", Hints.get(), new Random(seed)), client);
+            lb.onRole(Protocol.LIAR, "과일");
+            lb.onSpeech("치즈", "초록색이에요");
+            lb.onSpeech("봇탐정2", "몸에 좋아서 아침마다 챙겨 먹어요");
+            lb.onSpeech("봇탐정3", "껍질 까는 게 좀 귀찮아요");
+            fake(200, "의심: 치즈\\n말: 치즈님 말이 좀 짧았어요.", 0);
+            String line = lb.chat();
+            String target = lb.vote(List.of("치즈", "봇탐정2", "봇탐정3", "봇L"));
+            picked.add(target);
+            if (!target.equals("치즈") && line.contains("치즈")) picked.add("어긋남");
+        }
+        check("3-8a. 라이어 봇은 LLM이 한 사람만 골라도 의심 대상을 무작위로 정함 " + picked,
+                picked.size() >= 2 && !picked.contains("어긋남"));
+        fakeBodies.set(null);
+        fake(200, "의심: 현우\\n말: 현우님 말이 좀 애매했어요.", 0);
+        brain.chat();
+        check("3-8b. 시민 봇에게는 말투가 아니라 제시어와 맞는지로 고르라고 함",
+                fakeBodies.get() != null && fakeBodies.get().contains("말투가 다르다는 것만으로는"));
+
         fake(200, "답", 7000);
         long t = System.currentTimeMillis();
         s = brain.speak();

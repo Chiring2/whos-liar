@@ -5,7 +5,6 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
-import java.awt.Insets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -22,17 +21,8 @@ import javax.swing.text.StyledDocument;
 
 public class EmojiBar extends JPanel {
 
-    // 전송 가능한 이모티콘
-    private static final String[] EMOJIS = {
-        "😊", "😂", "🤔", "😮", "👍", "😭"
-    };
-
-    private static final String[] DESCRIPTIONS = {
-        "웃음", "폭소", "의심", "놀람", "동의", "슬픔"
-    };
-
-    private final JButton[] buttons =
-        new JButton[EMOJIS.length];
+    private final EmoteButton[] buttons =
+        new EmoteButton[Emotes.count()];
 
     private final JLabel cooldownLabel =
         new JLabel("전송 가능");
@@ -138,48 +128,12 @@ public class EmojiBar extends JPanel {
         Theme.styleHint(title);
         add(title);
 
-        // 이모티콘 버튼 생성
-        for (int i = 0; i < EMOJIS.length; i++) {
+        // 이모티콘 버튼 생성: 그림 + 짧은 말 (12/17 예린 선택 "방식 2")
+        for (int i = 0; i < Emotes.count(); i++) {
 
-            final String emoji = EMOJIS[i];
+            final String emoji = Emotes.code(i);
 
-            JButton button = new JButton();
-
-            Theme.styleButton(
-                button,
-                Theme.ButtonType.SECONDARY
-            );
-
-            // 이모지 글꼴이 없는 컴퓨터(리눅스·맥 일부)에서는 빈 네모 대신 글자로 보여 준다.
-            // 서버로 보내는 값은 어느 쪽이든 같은 이모티콘이다.
-            if (EMOJI_FONT.canDisplayUpTo(emoji) == -1) {
-
-                button.setText(emoji);
-                button.setFont(EMOJI_FONT);
-
-            } else {
-
-                button.setText(DESCRIPTIONS[i]);
-                button.setFont(Theme.SMALL_FONT);
-            }
-
-            button.setBorder(
-                javax.swing.BorderFactory.createEmptyBorder(2, 4, 2, 4)
-            );
-
-            button.setPreferredSize(
-                new Dimension(46, 34)
-            );
-
-            button.setMargin(
-                new Insets(0, 0, 0, 0)
-            );
-
-            button.setFocusPainted(false);
-
-            button.setToolTipText(
-                DESCRIPTIONS[i]
-            );
+            EmoteButton button = new EmoteButton(i);
 
             button.addActionListener(e -> {
 
@@ -210,14 +164,9 @@ public class EmojiBar extends JPanel {
     public void setPaper(boolean on) {
         paper = on;
         title.setForeground(on ? PaperDesk.INK_SUB : Theme.MUTED);
-        for (JButton button : buttons) {
-            if (on) {
-                StagePaper.chip(button);
-            } else {
-                Font keep = button.getFont();
-                Theme.styleButton(button, Theme.ButtonType.SECONDARY);
-                button.setFont(keep);
-            }
+        title.setVisible(!on);   // 종이 띠에서는 왼쪽 제목(자유 채팅)이 있어서 뺀다
+        for (EmoteButton button : buttons) {
+            button.paper = on;
         }
         refreshButtons();
         repaint();
@@ -240,7 +189,7 @@ public class EmojiBar extends JPanel {
         boolean enabled =
             active && remaining == 0;
 
-        for (JButton button : buttons) {
+        for (EmoteButton button : buttons) {
 
             button.setEnabled(enabled);
         }
@@ -269,7 +218,44 @@ public class EmojiBar extends JPanel {
 
     // (6주차) 채팅창에 한 줄을 덧붙인다. Pretendard로 못 그리는 글자(이모지)만 이모지 글꼴로 바꿔서
     // 테마 글꼴을 쓰면서도 이모티콘이 빈 네모로 나오지 않게 한다. 대기실·자유 채팅이 같이 쓴다.
+    // 이모티콘 글자는 그림 + 짧은 말로 바꿔 넣고 나머지 글은 아래 appendText로 넣는다 (12/17)
     static void appendStyled(
+            JTextPane pane,
+            String text,
+            Font font,
+            Color color,
+            boolean bold) {
+
+        int from = 0;
+        int[] hit;
+        while ((hit = Emotes.find(text, from)) != null) {
+            appendText(pane, text.substring(from, hit[0]), font, color, bold);
+            appendEmote(pane, hit[1], font, color);
+            from = hit[0] + Emotes.code(hit[1]).length();
+        }
+        appendText(pane, text.substring(from), font, color, bold);
+    }
+
+    private static void appendEmote(JTextPane pane, int index, Font font, Color color) {
+        StyledDocument doc = pane.getStyledDocument();
+        try {
+            if (Emotes.image(index) != null) {
+                SimpleAttributeSet picture = new SimpleAttributeSet();
+                StyleConstants.setIcon(picture, Emotes.icon(index, font.getSize() + 3));   // 글자보다 많이 크면 그 줄만 위로 벌어진다
+                doc.insertString(doc.getLength(), " ", picture);
+            }
+            SimpleAttributeSet words = new SimpleAttributeSet();
+            StyleConstants.setFontFamily(words, font.getFamily());
+            StyleConstants.setFontSize(words, font.getSize());
+            StyleConstants.setBold(words, true);
+            StyleConstants.setForeground(words, color);
+            doc.insertString(doc.getLength(), " " + Emotes.label(index), words);
+        } catch (BadLocationException ignored) {
+            // 끝에 붙이기만 하므로 일어나지 않는다
+        }
+    }
+
+    private static void appendText(
             JTextPane pane,
             String text,
             Font font,
@@ -321,5 +307,53 @@ public class EmojiBar extends JPanel {
     private static boolean canDraw(Font font, int codePoint) {
 
         return codePoint < 0x2000 || font.canDisplay(codePoint);
+    }
+
+    /** 그림 위, 짧은 말 아래. 대기실(어두운 칸)과 게임 종이 띠 두 곳에서 같이 쓴다. */
+    private static final class EmoteButton extends JButton {
+        private final int index;
+        private boolean paper;
+
+        EmoteButton(int index) {
+            this.index = index;
+            setToolTipText(Emotes.label(index));
+            getAccessibleContext().setAccessibleName(Emotes.label(index));
+            setPreferredSize(new Dimension(62, 58));
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setOpaque(false);
+            setRolloverEnabled(true);
+            setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        }
+
+        @Override protected void paintComponent(java.awt.Graphics g0) {
+            java.awt.Graphics2D g = PaperDesk.smooth(g0);
+            int w = getWidth(), h = getHeight();
+            boolean on = isEnabled();
+            boolean hot = on && getModel().isRollover();
+            if (paper) {
+                if (hot) {
+                    g.setColor(new Color(90, 75, 60, 30));
+                    g.fillRect(0, 0, w, h);
+                }
+                g.setColor(hot ? PaperDesk.INK_BRASS : on ? new Color(0x8C7A62) : new Color(0xC9B99A));
+                g.drawRect(0, 0, w - 1, h - 1);
+            } else {
+                g.setColor(hot ? Theme.SURFACE.brighter() : Theme.SURFACE);
+                g.fillRoundRect(0, 0, w - 1, h - 1, Theme.RADIUS, Theme.RADIUS);
+                g.setColor(Theme.BORDER);
+                g.drawRoundRect(0, 0, w - 1, h - 1, Theme.RADIUS, Theme.RADIUS);
+            }
+            // 보낼 수 없을 때(3초 제한)는 그림을 흐리게
+            if (!on) g.setComposite(java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, .4f));
+            Emotes.draw(g, index, (w - 32) / 2.0, 4, 32);
+            g.setFont(Theme.font(Font.BOLD, 11));
+            g.setColor(paper ? PaperDesk.INK : Theme.TEXT);
+            java.awt.FontMetrics fm = g.getFontMetrics();
+            String label = Emotes.label(index);
+            g.drawString(label, (w - fm.stringWidth(label)) / 2f, h - 7);
+            g.dispose();
+        }
     }
 }

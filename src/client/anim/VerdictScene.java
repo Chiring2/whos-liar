@@ -14,18 +14,24 @@ public final class VerdictScene implements Scene {
     public interface Stage {}
     public record Reveal(String accused, int votes, String role, String counts) implements Stage {}
     public record Guess(String liar, String me, int seconds) implements Stage {}
-    public record Result(String winner, String liar, String word, String scores, String liarWord, String spy) implements Stage {}
+    public record Result(String winner, String liar, String word, String scores, String liarWord, String spy, String guess) implements Stage {}
 
     private static final int DIP_MS = 250;      // 전체샷 → 클로즈업 사이 잠깐 까매지는 시간
 
     private final Stage stage;
     private final VoteResultScene tally;
     private HiddenLiar hidden;
+    // 이번 라운드 정체 공개로 이미 드러난 사람. 라이어가 지목된 뒤 제시어를 맞혀 이긴 경우엔 숨은 라이어를 찾는 연출이 어색해서 나눈다 (12/17)
+    private static String revealed = "";
+    private final boolean liarCaught;
     private long started;
     private long closeupAt;   // 득표 칩을 먼저 보여 주면 그만큼 뒤에 클로즈업이 나온다
 
     public VerdictScene(Stage stage) {
         this.stage = stage;
+        if (stage instanceof Reveal r) revealed = r.accused();
+        liarCaught = stage instanceof Result r && r.liar() != null && r.liar().equals(revealed);
+        if (stage instanceof Result) revealed = "";
         this.tally = stage instanceof Reveal r && r.counts() != null ? new VoteResultScene(r.counts(), "", false) : null;
     }
 
@@ -238,10 +244,18 @@ public final class VerdictScene implements Scene {
 
     private void paintResult(Graphics2D g, int w, int h, Result r, long t) {
         boolean hasLiar = r.liar() != null && !r.liar().isEmpty() && !Protocol.NONE.equals(r.liar());
-        if (hasLiar && Protocol.LIAR.equals(r.winner())) {
+        boolean liarWon = Protocol.LIAR.equals(r.winner());
+        if (hasLiar && liarWon && !liarCaught) {
             // 바로 앞에서 시민 클로즈업을 봤으니 같은 틀을 또 쓰지 않고 테이블로 돌아가 숨어 있던 사람을 찾아낸다
             if (hidden == null) hidden = new HiddenLiar(r.liar());
             hidden.paintAt(g, w, h, r, t);
+            dip(g, w, h, t);
+            return;
+        }
+        boolean citizenWon = Protocol.CITIZEN.equals(r.winner());
+        if (hasLiar && liarCaught && (liarWon || citizenWon)) {
+            // 지목된 라이어는 정답 기회를 받았으니, 맞혔든 틀렸든 라이어가 적은 답과 제시어를 맞대어 보여 준다
+            paintAnswerMatch(g, w, h, r, t, liarWon);
             dip(g, w, h, t);
             return;
         }
@@ -254,8 +268,9 @@ public final class VerdictScene implements Scene {
 
         Graphics2D d = closeup(g, w, h, t);
         if (hasLiar) {
-            CharacterArt.Face face = Protocol.LIAR.equals(r.winner()) ? CharacterArt.Face.TALKING : CharacterArt.Face.POINTED;
-            StageArt.closeFigure(d, CharacterArt.numberOf(r.liar()), face, false, Protocol.LIAR.equals(r.winner()) && t < 2000);
+            // 지목된 라이어가 제시어를 맞혀 이기면 비웃는 얼굴, 시민이 이기면 억울한 얼굴
+            CharacterArt.Face face = liarWon ? CharacterArt.Face.SMIRK : CharacterArt.Face.POINTED;
+            StageArt.closeFigure(d, CharacterArt.numberOf(r.liar()), face, false, false);
         }
         StageArt.closeTable(d);
         if (hasLiar) {
@@ -264,7 +279,10 @@ public final class VerdictScene implements Scene {
         }
 
         StageArt.tag(d, winnerText(r.winner()), 630, 60, 26, color, Protocol.CITIZEN.equals(r.winner()) ? StageArt.INK : StageArt.PAPER, t / 400.0);
-        StageArt.caption(d, hasLiar ? "라이어는 " + r.liar() + " 님이었습니다" : "이번 라운드는 무효입니다", 630, 160, 38, StageArt.PAPER, (t - 200) / 400.0);
+        String headline = !hasLiar ? "이번 라운드는 무효입니다"
+                : liarWon ? r.liar() + " 님이 제시어를 맞혔습니다"
+                : "라이어는 " + r.liar() + " 님이었습니다";
+        StageArt.caption(d, headline, 630, 160, 38, StageArt.PAPER, (t - 200) / 400.0);
         keyCard(d, r.word() == null ? "" : r.word(), 300, 470, t - 700);
 
         List<String> extra = new ArrayList<>();
@@ -275,6 +293,64 @@ public final class VerdictScene implements Scene {
         paintScores(d, r.scores(), t);
         d.dispose();
         dip(g, w, h, t);
+    }
+
+    /**
+     * 지목된 라이어의 정답 결과(12/17): 라이어가 적은 답과 제시어 쪽지를 나란히 놓고 2.1초에 정답/오답 도장.
+     * 맞히면 비웃는 얼굴로 라이어 역전승, 틀리면 억울한 얼굴로 시민 승리.
+     */
+    private void paintAnswerMatch(Graphics2D g, int w, int h, Result r, long t, boolean correct) {
+        final long judge = 2100;
+        boolean judged = t >= judge;
+        String word = r.word() == null ? "" : r.word();
+        // 시간 안에 못 적으면 서버가 빈 값을 보낸다. 맞힌 경우는 공백만 다를 수 있어 제시어로 보여 준다
+        String answer = correct ? word : (r.guess() == null || r.guess().isEmpty() ? "" : r.guess());
+        Graphics2D d = closeup(g, w, h, t);
+        StageArt.thud(d, t - judge);
+        CharacterArt.Face face = !judged ? CharacterArt.Face.NORMAL : correct ? CharacterArt.Face.SMIRK : CharacterArt.Face.POINTED;
+        StageArt.closeFigure(d, CharacterArt.numberOf(r.liar()), face, false, false);
+        StageArt.closeTable(d);
+        if (correct) StageArt.tag(d, "라이어 역전승", 630, 60, 26, StageArt.RED, StageArt.PAPER, t / 400.0);
+        else StageArt.tag(d, winnerText(r.winner()), 630, 60, 26, StageArt.GREEN, StageArt.INK, (t - judge) / 300.0);
+        String after = correct ? r.liar() + " 님이 제시어를 맞혔습니다"
+                : answer.isEmpty() ? r.liar() + " 님은 답을 적지 못했습니다" : r.liar() + " 님이 제시어를 틀렸습니다";
+        StageArt.caption(d, judged ? after : r.liar() + " 님의 답은...", 630, 160, 38, StageArt.PAPER, (judged ? t - judge : t - 200) / 300.0);
+        answerSlip(d, r.liar() + " 님의 답", answer.isEmpty() ? "(시간 초과)" : answer, !answer.isEmpty(), 300, 560, t - 500);
+        keyCard(d, word, 960, 560, t - 1300);
+        // 채점하듯 정답·오답 모두 빨간 도장. 누가 이겼는지는 위쪽 띠 색으로 구분한다
+        StageArt.stamp(d, correct ? "정답" : "오답", StageArt.RED, 390, 615, 34, t - judge);
+        // 점수 줄이 길어지면 오른쪽 제시어 쪽지에 닿아서 조금 위로 올린다
+        Graphics2D sc = (Graphics2D) d.create();
+        sc.translate(0, -110);
+        paintScores(sc, r.scores(), t - 1300);
+        sc.dispose();
+        d.dispose();
+    }
+
+    /** 라이어가 직접 적은 답. typed면 글자가 한 자씩 써진다. */
+    private static void answerSlip(Graphics2D d, String title, String word, boolean typed, double cx, double cy, long since) {
+        if (since < 0) return;
+        Graphics2D c = (Graphics2D) d.create();
+        c.translate(cx, cy);
+        c.rotate(Math.toRadians(-3));
+        c.setComposite(AlphaComposite.SrcOver.derive((float) Math.min(1, since / 250.0)));
+        c.setFont(StageArt.font(34));
+        double width = Math.max(200, c.getFontMetrics().stringWidth(word) + 80);
+        c.setColor(new Color(0, 0, 0, 115));
+        c.fill(new Rectangle2D.Double(-width / 2 + 5, -50 + 5, width, 100));
+        c.setColor(new Color(0xE9DDC2));
+        c.fill(new Rectangle2D.Double(-width / 2, -50, width, 100));
+        c.setColor(new Color(0xC9B897));
+        c.draw(new Line2D.Double(-width / 2 + 18, 34, width / 2 - 18, 34));
+        c.setFont(StageArt.font(15));
+        c.setColor(new Color(0x6B5B48));
+        c.drawString(title, (float) (-width / 2 + 18), -20);
+        int shown = typed ? (int) Math.min(word.length(), Math.max(0, since - 300) / 180) : word.length();
+        String part = word.substring(0, shown);
+        c.setFont(StageArt.font(34));
+        c.setColor(new Color(0x2B3E5C));
+        c.drawString(part, -c.getFontMetrics().stringWidth(word) / 2f, 28);
+        c.dispose();
     }
 
     /** 데모 테이블 가운데 놓인 제시어 쪽지. 뒤집히며 단어가 나온다. */

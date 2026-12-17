@@ -186,6 +186,7 @@ public class GameFlowTest {
                     }
                 }
             }
+            check(s + "-10. 결과 마지막 칸에 라이어가 적은 답", result != null && result.endsWith("|" + guess));
             for (C p : players) {
                 p.expect(Protocol.ROUND_RESULT, 1000);   // 각자 큐에서 결과까지 넘기기
             }

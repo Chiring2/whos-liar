@@ -51,7 +51,11 @@ public final class VoteResultScene extends TableScene {
     }
 
     @Override public boolean coversStage() { return true; }
-    @Override public boolean isDone() { return elapsed() > tally.duration() + HOLD_MS; }
+    // 서버는 개표 뒤 정체 공개까지 TALLY_SECONDS(5초)를 기다린다. 그보다 먼저 끝나면 장면이 사라지며 아래 예전 투표 결과 칸이 잠깐 보여서,
+    // 다음 장면이 올 때까지 마지막 화면을 그대로 둔다 (12/17)
+    private static final int WAIT_NEXT_MS = 9000;
+
+    @Override public boolean isDone() { return elapsed() > Math.max(tally.duration() + HOLD_MS, WAIT_NEXT_MS); }
 
     private long elapsed() { return clock >= 0 ? clock : (System.nanoTime() - started) / 1_000_000; }
 
