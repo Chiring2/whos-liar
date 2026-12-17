@@ -75,7 +75,7 @@ public class Protocol {
     public static final String REVEAL = "/REVEAL";                 // S→방  /REVEAL|닉네임|득표수|정체 (정체 LIAR/CITIZEN/SPY, 동점이면 NONE)
     public static final String GUESS_START = "/GUESS_START";       // S→방  /GUESS_START|라이어닉네임|제한시간
     public static final String GUESS = "/GUESS";
-    public static final String ROUND_RESULT = "/ROUND_RESULT";     // S→방  /ROUND_RESULT|승리팀|라이어|제시어|닉:+점수,…|라이어가받은단어|스파이 (4주차: 끝 두 칸 추가, 해당 모드가 아니면 빈 값)
+    public static final String ROUND_RESULT = "/ROUND_RESULT";     // S→방  /ROUND_RESULT|승리팀|라이어|제시어|닉:+점수,…|라이어가받은단어|스파이|라이어의답 (4주차: 받은단어·스파이 칸 추가, 해당 모드가 아니면 빈 값 / 12/17: 라이어의 답 칸 추가, 답을 안 냈으면 빈 값)
     public static final String GAME_OVER = "/GAME_OVER";
 
     // ===== 마이페이지 (5주차, 노션 초안 기준. 회의에서 이름이 바뀌면 여기만 고친다) =====

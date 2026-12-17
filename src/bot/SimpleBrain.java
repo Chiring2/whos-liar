@@ -272,6 +272,11 @@ public class SimpleBrain implements AIBrain {
         return suspect;
     }
 
+    // 라이어 봇이 누구에게 의심을 돌릴지는 LLM에 맡기지 않고 여기서 무작위로 정한다
+    synchronized String pickSuspect(List<String> list) {
+        return chooseSuspect(withoutMe(list));
+    }
+
     synchronized void setSuspect(String nick) {
         suspect = nick;
     }

@@ -118,6 +118,32 @@ final class GameDialog extends JPanel {
         fields.add(field);
     }
 
+    /**
+     * 게임 창 가운데에 띄운다. 창을 띄우는 순간 운영체제가 안내 창을 화면 왼쪽 위(0,0)로 옮겨 버리는 경우가 있어
+     * 뜬 직후에 정한 자리로 한 번 더 옮긴다. 게임 창이 최소화돼 화면 밖(-32000)에 있으면 화면 가운데에 둔다.
+     */
+    private static void placeOnScreen(JDialog dialog, Component parent, Window owner) {
+        if (owner instanceof Frame frame && (frame.getExtendedState() & Frame.ICONIFIED) != 0) {
+            frame.setExtendedState(frame.getExtendedState() & ~Frame.ICONIFIED);
+        }
+        boolean ownerVisible = owner != null && owner.isShowing()
+            && owner.getGraphicsConfiguration().getBounds().intersects(owner.getBounds());
+        Point target;
+        if (ownerVisible) {
+            dialog.setLocationRelativeTo(parent);
+            target = dialog.getLocation();
+        } else {
+            Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+            target = new Point(screen.x + (screen.width - dialog.getWidth()) / 2, screen.y + (screen.height - dialog.getHeight()) / 2);
+            dialog.setLocation(target);
+        }
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override public void windowOpened(WindowEvent event) {
+                if (!dialog.getLocation().equals(target)) dialog.setLocation(target);
+            }
+        });
+    }
+
     private boolean open(Component parent, Dialog.ModalityType modality, JComponent initialFocus) {
         Window owner = parent instanceof Window ? (Window) parent : SwingUtilities.getWindowAncestor(parent);
         JDialog dialog = new JDialog(owner, title, modality);
@@ -141,7 +167,7 @@ final class GameDialog extends JPanel {
         }
         dialog.pack();
         dialog.setResizable(false);
-        dialog.setLocationRelativeTo(parent);
+        placeOnScreen(dialog, parent, owner);
         dialog.setVisible(true);
         return accepted[0];
     }

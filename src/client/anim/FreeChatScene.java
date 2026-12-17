@@ -1,5 +1,6 @@
 package client.anim;
 
+import client.Emotes;
 import client.Theme;
 import java.awt.*;
 
@@ -29,6 +30,11 @@ public final class FreeChatScene extends TableScene {
     @Override protected void paintAboveSeats(Graphics2D g, int w, int h) {
         Point p = position(speaker, w, h);
         if (p == null || System.nanoTime() >= expires || text.isEmpty()) return;
+        int emote = Emotes.indexOf(text);
+        if (emote >= 0) {
+            paintEmote(g, w, h, p, emote);
+            return;
+        }
         Font font = Theme.BODY_FONT;
         if (font.canDisplayUpTo(text) >= 0) font = new Font(Font.DIALOG, Font.PLAIN, font.getSize());
         g.setFont(font);
@@ -56,5 +62,25 @@ public final class FreeChatScene extends TableScene {
         g.fillPolygon(new int[]{p.x - 4, p.x + 5, p.x}, new int[]{y + 21, y + 21, y + 30}, 3);
         g.setColor(Theme.NAVY);
         g.drawString(shown, x + 8, y + 17);
+    }
+
+    // 이모티콘만 보낸 경우: 글자 대신 그림을 크게, 아래 짧은 말 (12/17)
+    private void paintEmote(Graphics2D g, int w, int h, Point p, int emote) {
+        Graphics2D d = (Graphics2D) g.create();
+        d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        String label = Emotes.label(emote);
+        d.setFont(Theme.font(Font.BOLD, 14));
+        FontMetrics fm = d.getFontMetrics();
+        int size = 40;
+        int width = size + 16 + fm.stringWidth(label) + 14, height = size + 12;
+        int x = Math.max(3, Math.min(w - width - 3, p.x - width / 2));
+        int y = Math.max(1, headTop(speaker, w, h) - height - 8);
+        d.setColor(Theme.TEXT);
+        d.fillRoundRect(x, y, width, height, 14, 14);
+        d.fillPolygon(new int[]{p.x - 5, p.x + 6, p.x}, new int[]{y + height - 2, y + height - 2, y + height + 8}, 3);
+        Emotes.draw(d, emote, x + 8, y + 6, size);
+        d.setColor(Theme.NAVY);
+        d.drawString(label, x + size + 16, y + height / 2 + (fm.getAscent() - fm.getDescent()) / 2);
+        d.dispose();
     }
 }

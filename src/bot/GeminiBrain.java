@@ -118,9 +118,14 @@ public class GeminiBrain implements AIBrain {
     public String chat() {
         List<String> others = backup.others();
         if (!others.isEmpty()) {
+            // LLM은 말투가 다른 사람(대개 사람 플레이어)을 찍는 버릇이 있어서 봇끼리 한 사람만 몰아 찍었다 (12/17).
+            // 라이어는 대상을 무작위로 정해 주고, 시민은 말투 말고 제시어와 맞는지로만 고르게 하고, 후보 순서도 섞는다
+            java.util.Collections.shuffle(others);
+            String target = backup.isLiar() ? backup.pickSuspect(others) : null;
+            if (target != null) backup.setSuspect(target);
             String ask = "자유 토론 시간이다. 후보: " + String.join(", ", others) + "\n"
-                    + (backup.isLiar() ? "너는 들키지 않게 다른 사람 한 명에게 의심을 돌려라."
-                                       : "라이어로 가장 의심되는 사람 한 명을 골라라.")
+                    + (target != null ? "너는 들키지 않게 " + target + "님에게 의심을 돌려라."
+                                      : "라이어로 가장 의심되는 사람 한 명을 골라라. " + FAIR)
                     + "\n정확히 두 줄로만 답해라. 말은 위 말투 규칙대로 짧게.\n의심: 닉네임\n말: 토론에서 할 한마디 (예: 민수님 말이 좀 뜬금없었어요.)";
             String answer = client.ask(system(), history() + ask, CHAT_QUEUE_MS, TALK_MS);
             if (answer != null) {
@@ -133,6 +138,10 @@ public class GeminiBrain implements AIBrain {
                     } else if (r.startsWith("말")) {
                         line = cleanLine(afterColon(r));
                     }
+                }
+                if (target != null) {
+                    name = target;
+                    if (line != null && !line.contains(target)) line = null;   // 다른 사람을 짚었으면 대체 두뇌 문장으로
                 }
                 if (name != null) {
                     backup.setSuspect(name);
@@ -154,10 +163,13 @@ public class GeminiBrain implements AIBrain {
         // 재투표처럼 정해 둔 사람이 후보에 없을 때만 새로 묻는다. 투표 시간이 짧아서 줄은 서지 않는다
         List<String> list = new ArrayList<>(candidates == null ? List.of() : candidates);
         list.remove(backup.myNick());
+        if (backup.isLiar()) {
+            return backup.vote(candidates);
+        }
+        java.util.Collections.shuffle(list);
         if (!list.isEmpty()) {
             String ask = "투표 시간이다. 후보: " + String.join(", ", list)
-                    + "\n" + (backup.isLiar() ? "너 말고 다른 사람" : "라이어로 가장 의심되는 사람")
-                    + " 한 명의 닉네임만 답해라.";
+                    + "\n라이어로 가장 의심되는 사람 한 명의 닉네임만 답해라. " + FAIR;
             String name = matchName(client.ask(system(), history() + ask, 0, ANSWER_MS), list);
             if (name != null) {
                 backup.setSuspect(name);
@@ -194,6 +206,11 @@ public class GeminiBrain implements AIBrain {
      * 게임 내용(닉네임·발언·단어) 말고는 아무것도 보내지 않는다 (무료 등급은 구글이 내용을 볼 수 있어서).
      * 예시를 넣은 이유: 규칙만 주면 사전 풀이처럼 길고 정답이 뻔한 문장이 나와서 (12/15 실제 키로 확인).
      */
+    // 설명이 짧거나 말투가 다르다는 이유만으로 사람 플레이어를 몰아 찍지 않게
+    private static final String FAIR = "설명이 짧거나 말투가 다르다는 것만으로는 의심하지 마라. "
+            + "제시어를 아는 네가 보기에 제시어와 안 맞거나 다른 단어를 말하는 듯한 사람을 골라라. "
+            + "다들 맞는 말을 했으면 가장 애매했던 사람을 골라라.";
+
     String system() {
         String role = backup.role();
         String w = backup.wordOrCategory();

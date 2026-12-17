@@ -123,10 +123,10 @@ public class ModeFlowTest {
         liar.expect(Protocol.GUESS_START, WAIT);
         liar.send("/GUESS|" + word);
         String rr = a.expect(Protocol.ROUND_RESULT, WAIT);
-        String[] v = rr == null ? new String[0] : Protocol.split(rr, 7);
-        check("바보 1-4. 시민 단어를 맞혀 라이어 승리", v.length == 7 && v[1].equals(Protocol.LIAR) && v[2].equals(liar.nick));
+        String[] v = rr == null ? new String[0] : Protocol.split(rr, 8);
+        check("바보 1-4. 시민 단어를 맞혀 라이어 승리", v.length == 8 && v[1].equals(Protocol.LIAR) && v[2].equals(liar.nick));
         check("바보 1-5. 결과 끝 칸에 라이어가 받은 단어(" + liarWord + "), 스파이 칸은 빈 값",
-                v.length == 7 && v[5].equals(liarWord) && v[6].isEmpty());
+                v.length == 8 && v[5].equals(liarWord) && v[6].isEmpty());
         check("바보 1-6. 라이어는 결과 전까지 시민 단어를 못 받음", !receivedBefore(liar, "|" + word, Protocol.ROUND_RESULT));
         check("바보 1-7. 시스템 메시지로도 받은 단어 공개", a.logContains("받은 단어는 " + liarWord, 3000));
 
@@ -167,13 +167,13 @@ public class ModeFlowTest {
         check("스파이 1-5. 이어서 라이어 공개 + 정답 기회", a.expectContains(Protocol.GUESS_START, "|" + r.liar.nick + "|", WAIT));
         r.liar.send("/GUESS|" + r.word);
         String rr = a.expect(Protocol.ROUND_RESULT, WAIT);
-        String[] v = rr == null ? new String[0] : Protocol.split(rr, 7);
-        boolean scoreOk = v.length == 7;
+        String[] v = rr == null ? new String[0] : Protocol.split(rr, 8);
+        boolean scoreOk = v.length == 8;
         for (C p : ps) {
             int expect = (p == r.liar) ? 1 : (p == r.spy) ? 0 : 1;
-            scoreOk &= v.length == 7 && v[4].contains(p.nick + ":+" + expect);
+            scoreOk &= v.length == 8 && v[4].contains(p.nick + ":+" + expect);
         }
-        check("스파이 1-6. 승리팀 SPY(스파이 적발), 끝 칸에 스파이 공개", v.length == 7 && v[1].equals(Protocol.SPY) && v[6].equals(r.spy.nick));
+        check("스파이 1-6. 승리팀 SPY(스파이 적발), 끝 칸에 스파이 공개", v.length == 8 && v[1].equals(Protocol.SPY) && v[6].equals(r.spy.nick));
         check("스파이 1-7. 점수: 시민 각 +1, 라이어(정답) +1, 스파이 0", scoreOk);
 
         // ----- 2라운드: 무투표 → 재투표도 무투표 → 무효 -----
@@ -240,8 +240,8 @@ public class ModeFlowTest {
         check("스파이 3-4. 시민 지목 → 정체 CITIZEN", a.expectContains(Protocol.REVEAL, "|" + citizen.nick + "|", WAIT)
                 && lastLine(a, Protocol.REVEAL).endsWith("|CITIZEN"));
         rr = a.expect(Protocol.ROUND_RESULT, WAIT);
-        v = rr == null ? new String[0] : Protocol.split(rr, 7);
-        check("스파이 3-5. 라이어 승리: 라이어 +2, 스파이 +1, 시민 0", v.length == 7 && v[1].equals(Protocol.LIAR)
+        v = rr == null ? new String[0] : Protocol.split(rr, 8);
+        check("스파이 3-5. 라이어 승리: 라이어 +2, 스파이 +1, 시민 0", v.length == 8 && v[1].equals(Protocol.LIAR)
                 && v[4].contains(r.liar.nick + ":+2") && v[4].contains(r.spy.nick + ":+1")
                 && v[4].contains(citizen.nick + ":+0") && v[4].contains(others.nick + ":+0"));
         check("스파이 3-6. 게임 종료", a.expect(Protocol.GAME_OVER, WAIT) != null);
