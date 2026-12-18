@@ -1,27 +1,36 @@
-# Who's Liar 서버 (1주차, 조현규)
+# Who's Liar 서버 개발 기록
 
-## 폴더 구조
+서버·계정·마이페이지를 만들면서 주차별로 정리한 기록입니다. 게임 소개와 실행 방법은 [`README.md`](README.md), 통신 규약은 [`docs/WhosLiar_Protocol.md`](docs/WhosLiar_Protocol.md)를 봅니다. "서버 GUI"부터 아래의 주차별 내용은 만들 당시의 기록이라 그때 기준으로 적혀 있습니다.
+
+## 서버 폴더 구조 (최종)
 
 ```
-docs/                         프로토콜 명세서
-src/common/Protocol.java      서버·클라이언트 공용 상수 (명령어, 포트, split)
-src/server/Server.java        서버 본체: 접속 받기, 접속자 목록, 브로드캐스트, 시작/종료
-src/server/ServerFrame.java   서버 GUI: 로그 창, 접속자 목록, 시작/종료 버튼 (2주차)
-src/server/ServerListener.java 서버 → 화면 알림 약속 (로그, 접속자 목록, 실행 상태)
-src/server/ClientHandler.java 접속 1개당 스레드 1개, 메시지 처리, 로그인
-src/server/Room.java          방 (2주차에 채움)
-src/server/RoomState.java     WAIT / PLAY
-src/server/Player.java        방 안의 게임 정보 (2~3주차에 채움)
-src/client/                   클라이언트 GUI (김지호)
-src/test/TestClient.java      GUI 없이 테스트하는 콘솔 클라이언트
+src/common/Protocol.java        서버·클라이언트 공용 상수 (명령어, 포트, 구분자, split)
+src/server/Server.java          서버 본체: 접속 받기(accept), 접속자·방 목록, 봇 실행, 로비 방 목록 자동 전송
+src/server/ServerFrame.java     서버 GUI: 로그 창, 접속자 목록, 시작/종료 버튼
+src/server/ServerListener.java  서버 → 화면 알림 약속 (로그, 접속자 목록, 실행 상태)
+src/server/ClientHandler.java   접속 1개당 스레드 1개, 받은 메시지 처리 (로그인, 방, 채팅, 게임, 봇, 마이페이지)
+src/server/Room.java            방: 참가자, 방장, 설정, 대기/게임 상태
+src/server/RoomState.java       WAIT / PLAY
+src/server/Countdown.java       게임 시작 카운트다운 (5→1초)
+src/server/Game.java            방마다 게임 진행 스레드 (카드 → 발언 → 자유 채팅 → 투표 → 정체 공개 → 정답 → 결과)
+src/server/GamePhase.java       게임 단계
+src/server/GameRules.java       제시어(words.txt), 라이어·스파이 배정, 투표 집계, 모드별 승패·점수 계산
+src/server/Player.java          방 안의 플레이어 (봇 여부 포함)
+src/server/Account.java         계정 하나
+src/server/AccountManager.java  회원가입·로그인, 전적·프로필·친구 저장 (accounts.txt, friends.txt)
+src/bot/                        AI 봇 (BotClient 접속, AIBrain 두뇌)
+src/client/                     클라이언트 GUI
+src/test/                       자동 테스트, TestClient(콘솔 클라이언트), LoadServer·LoadTest(부하 테스트)
 ```
 
 ## 컴파일과 실행 (명령 프롬프트, 프로젝트 최상위 폴더에서)
 
 ```
-javac -encoding UTF-8 -d out src\common\*.java src\server\*.java src\client\*.java src\test\*.java
+javac -encoding UTF-8 -d out src\common\*.java src\server\*.java src\client\*.java src\client\anim\*.java src\bot\*.java src\test\*.java
 java -cp out server.ServerFrame     (서버 GUI, "서버 시작" 버튼을 눌러야 켜짐)
 java -cp out server.Server          (GUI 없이 콘솔로 바로 실행)
+java -cp out client.MainFrame       (클라이언트)
 ```
 
 이클립스: `server/ServerFrame.java` 우클릭 → Run As → Java Application → "서버 시작" 클릭
